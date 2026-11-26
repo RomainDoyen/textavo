@@ -1,0 +1,9 @@
+node_modules/
+.build/
+dist/
+executables/*
+!executables/.gitkeep
+resources/models/*
+!resources/models/.gitkeep
+samples/
+build-tools/

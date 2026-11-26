@@ -1,0 +1,13 @@
+{
+  "name": "vocaux",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\"",
+    "maquette": "node scripts/unpack-maquette.mjs",
+    "outils": "bash scripts/fetch-tools.sh",
+    "start": "tinyjs dev",
+    "dist": "tinyjs build"
+  }
+}
