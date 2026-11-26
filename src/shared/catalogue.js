@@ -10,7 +10,10 @@ export const MODELES = [
 ].map((modele) => ({ ...modele, url: `${HUGGING_FACE}/${modele.fichier}` }))
 
 export const OUTILS = {
-  'linux-x86_64': [],
+  'linux-x86_64': [
+    { nom: 'ffmpeg', asset: 'linux-x86_64-ffmpeg', taille: 3305384, sha256: '445b4672d3ad1965645872d72dd9e2fbc05d9ad5a0b3396000f9e006599b6e6f' },
+    { nom: 'whisper-cli', asset: 'linux-x86_64-whisper-cli', taille: 4192480, sha256: 'f6ef4baa09a40461e4481b911d6ff6b84d11c6b37502d7c749fcf4b15e8f0e35' },
+  ],
 }
 
 export function systeme({ env = {}, plateforme = '' } = {}) {
