@@ -1,6 +1,12 @@
 // Traite un vocal : empreinte, conversion, transcription, enregistrement. Toute entrée-sortie passe par io.
+import { coutTranscriptionUsd, debutMois, etatPlafond, versEur } from '../../shared/couts.js'
 import { accepte, nomFichier } from '../../shared/fichiers.js'
-import { argsConversion, secondesWav } from './ffmpeg.js'
+import { euros } from '../../shared/format.js'
+import { cloudPermis } from '../../shared/reglages.js'
+import { choisirCoupes, lireSilences } from './coupes.js'
+import { argsConversion, argsMorceau, argsSilences, argsSonde, lireDuree, secondesWav } from './ffmpeg.js'
+import { ErreurHttp } from './http.js'
+import { MODELE_OPENAI, messageOpenAI, transcrireMorceau } from './openai.js'
 import { libelleModele, outilsManquants } from './tools.js'
 import { argsWhisper, lireLigneSegment, lireProgression, lireResultat } from './whisper.js'
 
@@ -8,7 +14,12 @@ export const FORMAT_REFUSE = 'Format non pris en charge. Formats acceptés : mp3
 export const FICHIER_ILLISIBLE = 'Le fichier audio est illisible.'
 export const DEJA_EN_COURS = 'Une transcription est déjà en cours.'
 export const AUCUNE_PAROLE = 'Aucune parole détectée dans ce fichier.'
+export const CONFIRMATION_REQUISE = "L'envoi au cloud doit être confirmé."
 const ANNULE = 'Transcription annulée.'
+
+export const raisonPlafond = (coutEur, resteEur) => `Ce vocal coûterait environ ${euros(coutEur)} et il reste ${euros(resteEur)} sur le plafond du mois. Rien n'a été envoyé.`
+
+const reessayable = (erreur) => !(erreur instanceof ErreurHttp) || erreur.statut === 0 || erreur.statut === 429 || erreur.statut >= 500
 
 export class Annule extends Error {
   constructor() {
@@ -69,9 +80,83 @@ export function creerPipeline(io) {
     return { langue, segments, modele: libelleModele(outils.modeleNom), coutEur: 0 }
   }
 
-  const moteurs = { local: transcrireLocal }
+  async function permisCloud(contact) {
+    return cloudPermis({ reglages: io.reglages(), cles: { openai: Boolean(await io.cle('openai')) }, contact })
+  }
 
-  async function deposer({ chemin, contactId = null, moteur = 'local' } = {}) {
+  function plafond(coutEur) {
+    const { plafondEur } = io.reglages()
+    return etatPlafond({ depenseEur: io.repo.depensesDepuis(debutMois(io.now())), plafondEur, estimeEur: coutEur })
+  }
+
+  async function envoyerMorceau(cle, octets, nom, signal) {
+    for (let essai = 1; ; essai++) {
+      try {
+        return await transcrireMorceau({ fetch: io.fetch, cle, octets, nom, signal })
+      } catch (erreur) {
+        if (signal.aborted) throw new Annule()
+        if (essai >= 2 || !reessayable(erreur)) throw new Error(messageOpenAI(erreur))
+      }
+    }
+  }
+
+  async function transcrireCloud({ outils, wav, dossier, duree, signal }) {
+    const cle = await io.cle('openai')
+    const taux = io.reglages().tauxUsdEur
+    const sonde = await io.run(argsSilences({ exe: outils.ffmpeg, entree: wav }), { signal })
+    if (signal.aborted) throw new Annule()
+    const morceaux = choisirCoupes(lireSilences(sonde.stderr), duree)
+    const debut = io.now()
+    const segments = []
+    const appels = []
+    let langue = null
+    let coutEur = 0
+    publier({ segmentsTotal: morceaux.length })
+    for (const [i, morceau] of morceaux.entries()) {
+      const nom = `morceau-${i + 1}.wav`
+      const fichier = `${dossier}/${nom}`
+      const decoupe = await io.run(argsMorceau({ exe: outils.ffmpeg, entree: wav, sortie: fichier, debut: morceau.debut, duree: morceau.fin - morceau.debut }), { signal })
+      if (signal.aborted) throw new Annule()
+      if (decoupe.code !== 0) throw new Error(FICHIER_ILLISIBLE)
+      let resultat
+      try {
+        resultat = await envoyerMorceau(cle, await io.readBytes(fichier), nom, signal)
+      } finally {
+        await io.removeFile(fichier).catch(() => {})
+      }
+      const secondes = morceau.fin - morceau.debut
+      const usd = coutTranscriptionUsd(secondes)
+      const eur = versEur(usd, taux)
+      appels.push(io.repo.enregistrerAppel({ creeLe: io.now(), fournisseur: 'openai', unite: 'minutes', quantite: secondes / 60, coutUsd: usd, coutEur: eur, taux }))
+      coutEur += eur
+      langue ??= resultat.langue
+      if (resultat.texte) segments.push({ debut: morceau.debut, fin: morceau.fin, texte: resultat.texte })
+      const fait = ((i + 1) / morceaux.length) * 100
+      const ecoule = (io.now() - debut) / 1000
+      publier({ apercu: segments.slice(-3), segmentsFaits: i + 1, pourcent: pourcentGlobal('transcription', fait), restantS: fait < 100 ? (ecoule * (100 - fait)) / fait : null })
+      if (signal.aborted) throw new Annule()
+    }
+    return { langue, segments, modele: MODELE_OPENAI, coutEur, appels }
+  }
+
+  const moteurs = { local: transcrireLocal, cloud: transcrireCloud }
+
+  async function estimer({ chemin, contactId = null } = {}) {
+    if (!accepte(chemin)) return { ok: false, raison: FORMAT_REFUSE }
+    const connu = io.repo.trouverParEmpreinte(await io.hashFile(chemin))
+    if (connu) return { ok: true, cache: true, id: connu.id }
+    const permis = await permisCloud(contactId == null ? null : io.repo.lireContact(contactId))
+    if (!permis.ok) return { ok: false, raison: permis.raison }
+    const outils = await io.tools()
+    if (!outils.ffmpeg) return { ok: false, raison: 'Il manque ffmpeg. Relancez Textavo pour réinstaller les outils.' }
+    const duree = lireDuree((await io.run(argsSonde({ exe: outils.ffmpeg, entree: chemin }), {})).stderr)
+    if (duree === null) return { ok: false, raison: FICHIER_ILLISIBLE }
+    const coutEur = versEur(coutTranscriptionUsd(duree), io.reglages().tauxUsdEur)
+    const etat = plafond(coutEur)
+    return { ok: true, cache: false, duree, coutEur, resteEur: etat.resteEur, refuse: etat.refuse, raison: etat.refuse ? raisonPlafond(coutEur, etat.resteEur) : '' }
+  }
+
+  async function deposer({ chemin, contactId = null, moteur = 'local', confirme = false } = {}) {
     if (travail) return { ok: false, raison: DEJA_EN_COURS }
     if (!accepte(chemin)) return { ok: false, raison: FORMAT_REFUSE }
     if (!(moteur in moteurs)) return { ok: false, raison: 'Moteur de transcription inconnu.' }
@@ -79,8 +164,9 @@ export function creerPipeline(io) {
     const signal = controleur.signal
     travail = { controleur, etat: {} }
     let dossier = null
+    let contact = null
     try {
-      const contact = contactId == null ? null : io.repo.lireContact(contactId)
+      contact = contactId == null ? null : io.repo.lireContact(contactId)
       publier({
         nom: nomFichier(chemin), taille: await io.fileSize(chemin), duree: null, contactNom: contact?.nom ?? null, moteur, modele: null,
         etape: 'empreinte', pourcent: 0, restantS: null, apercu: [], segmentsFaits: 0, segmentsTotal: null,
@@ -88,6 +174,12 @@ export function creerPipeline(io) {
       const empreinte = await io.hashFile(chemin)
       const connu = io.repo.trouverParEmpreinte(empreinte)
       if (connu) return { ok: true, id: connu.id, cache: true }
+
+      if (moteur === 'cloud') {
+        const permis = await permisCloud(contact)
+        if (!permis.ok) return { ok: false, raison: permis.raison }
+        if (confirme !== true) return { ok: false, raison: CONFIRMATION_REQUISE }
+      }
 
       const outils = await io.tools()
       const manque = moteur === 'local' ? outilsManquants(outils) : outils.ffmpeg ? [] : ['ffmpeg']
@@ -101,7 +193,13 @@ export function creerPipeline(io) {
       if (conversion.code !== 0) return { ok: false, raison: FICHIER_ILLISIBLE }
       const duree = secondesWav(await io.fileSize(wav))
 
-      publier({ duree, modele: libelleModele(outils.modeleNom), etape: 'transcription', pourcent: pourcentGlobal('transcription') })
+      if (moteur === 'cloud') {
+        const coutEur = versEur(coutTranscriptionUsd(duree), io.reglages().tauxUsdEur)
+        const etat = plafond(coutEur)
+        if (etat.refuse) return { ok: false, raison: raisonPlafond(coutEur, etat.resteEur) }
+      }
+
+      publier({ duree, modele: moteur === 'cloud' ? MODELE_OPENAI : libelleModele(outils.modeleNom), etape: 'transcription', pourcent: pourcentGlobal('transcription') })
       const resultat = await moteurs[moteur]({ outils, wav, dossier, duree, contact, signal })
       if (resultat.segments.length === 0) return { ok: false, raison: AUCUNE_PAROLE }
 
@@ -110,11 +208,14 @@ export function creerPipeline(io) {
         empreinte, nom: nomFichier(chemin), duree, langue: resultat.langue, contactId: contact?.id ?? null,
         moteur, modele: resultat.modele, coutEur: resultat.coutEur, segments: resultat.segments, creeLe: io.now(),
       })
+      if (resultat.appels?.length) io.repo.rattacherAppels(resultat.appels, id)
       publier({ pourcent: 100 })
       return { ok: true, id, cache: false }
     } catch (erreur) {
       if (erreur instanceof Annule || signal.aborted) return { ok: false, annule: true, raison: ANNULE }
-      return { ok: false, raison: String(erreur?.message ?? erreur) }
+      const raison = String(erreur?.message ?? erreur)
+      if (moteur === 'local' && (await permisCloud(contact)).ok) return { ok: false, raison, proposeCloud: true }
+      return { ok: false, raison }
     } finally {
       if (dossier) await io.removeDir(dossier).catch(() => {})
       travail = null
@@ -127,5 +228,5 @@ export function creerPipeline(io) {
     return { ok: true }
   }
 
-  return { deposer, annuler, enCours: () => (travail ? travail.etat : null) }
+  return { deposer, estimer, annuler, enCours: () => (travail ? travail.etat : null) }
 }

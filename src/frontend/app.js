@@ -5,6 +5,8 @@ import { nouveau } from './screens/nouveau.js'
 import { lignesSegments, resultat } from './screens/resultat.js'
 import { FORMATS, accepte, nomFichier } from '../shared/fichiers.js'
 import { nomExport, texteSeul } from '../shared/exports.js'
+import { dureeLongue, euros } from '../shared/format.js'
+import { REGLAGES_DEFAUT, cloudPermis } from '../shared/reglages.js'
 
 export const etat = {
   route: 'nouveau',
@@ -16,6 +18,8 @@ export const etat = {
   contacts: [],
   recents: [],
   cloud: { ok: false, raison: "Le cloud s'active dans Réglages." },
+  reglages: { ...REGLAGES_DEFAUT },
+  cles: { openai: false, anthropic: false },
   depenses: { depenseEur: 0, plafondEur: 10, cloudActive: false },
   travail: null,
   vocal: null,
@@ -56,13 +60,27 @@ const entrees = {
   historique: chargerHistorique,
 }
 
+async function majDepenses() {
+  const d = await appeler('depenses')
+  if (d.ok === false) return
+  etat.depenses = { depenseEur: d.depenseEur, plafondEur: d.plafondEur, cloudActive: d.cloudActive }
+  rendre()
+}
+
+export function majCloud() {
+  const contact = etat.contacts.find((c) => c.id === etat.contactId) ?? null
+  etat.cloud = cloudPermis({ reglages: etat.reglages, cles: etat.cles, contact })
+  if (!etat.cloud.ok && etat.moteur === 'cloud') etat.moteur = 'local'
+}
+
 export async function rafraichir() {
   const r = await appeler('demarrage')
   if (r.ok === false) {
     etat.erreur = r.raison
     return rendre()
   }
-  Object.assign(etat, { manque: r.manque, contacts: r.contacts, recents: r.recents })
+  Object.assign(etat, { manque: r.manque, contacts: r.contacts, recents: r.recents, reglages: r.reglages, cles: r.cles, depenses: r.depenses })
+  majCloud()
   if (r.travail && !etat.travail) {
     etat.travail = r.travail
     etat.route = 'en-cours'
@@ -89,14 +107,35 @@ export async function lancer(chemin, options = {}) {
     return rendre()
   }
   const moteur = options.moteur ?? etat.moteur
+  if (moteur === 'cloud' && options.confirme !== true) return confirmerCloud(chemin)
   Object.assign(etat, { erreur: '', proposeCloud: false, dernierChemin: chemin, route: 'en-cours' })
   etat.travail = { nom: nomFichier(chemin), etape: 'empreinte', pourcent: 0, apercu: [], moteur, segmentsFaits: 0 }
   rendre()
   const r = await appeler('deposer', { chemin, contactId: etat.contactId, moteur, confirme: options.confirme === true })
   etat.travail = null
-  if (r.ok) return ouvrir(r.id, r.cache)
+  if (r.ok) {
+    await ouvrir(r.id, r.cache)
+    return majDepenses()
+  }
   Object.assign(etat, { route: 'nouveau', erreur: r.annule ? '' : r.raison, proposeCloud: r.proposeCloud === true })
   await rafraichir()
+}
+
+async function confirmerCloud(chemin) {
+  Object.assign(etat, { erreur: '', proposeCloud: false, dernierChemin: chemin })
+  const estimation = await appeler('estimer', { chemin, contactId: etat.contactId })
+  if (!estimation.ok) {
+    Object.assign(etat, { erreur: estimation.raison, route: 'nouveau' })
+    return rendre()
+  }
+  if (estimation.cache) return ouvrir(estimation.id, true)
+  if (estimation.refuse) return tiny.dialog.alert("Plafond du cloud atteint", { detail: estimation.raison })
+  const ok = await tiny.dialog.confirm(`Envoyer « ${nomFichier(chemin)} » à OpenAI ?`, {
+    detail: `Durée : ${dureeLongue(estimation.duree)}. Coût estimé : ${euros(estimation.coutEur)}. Reste sur le plafond du mois : ${euros(estimation.resteEur)}.`,
+    ok: 'Envoyer',
+    cancel: 'Annuler',
+  })
+  if (ok) await lancer(chemin, { moteur: 'cloud', confirme: true })
 }
 
 function signaler(el, texte) {
@@ -135,6 +174,9 @@ export const actions = {
   annuler() {
     return appeler('annuler')
   },
+  'reessayer-cloud'() {
+    if (etat.dernierChemin) return lancer(etat.dernierChemin, { moteur: 'cloud' })
+  },
   ouvrir(el) {
     return ouvrir(Number(el.dataset.id))
   },
@@ -165,6 +207,7 @@ export const actions = {
 export const changements = {
   contact(el) {
     etat.contactId = el.value === '' ? null : Number(el.value)
+    majCloud()
     rendre()
   },
   'filtre-contact'(el) {

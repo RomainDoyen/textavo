@@ -4,7 +4,7 @@ import test from 'node:test'
 
 const source = await readFile(new URL('../src/backend/main.ts', import.meta.url), 'utf8')
 
-const FONCTIONS = ['demarrage', 'deposer', 'annuler', 'vocal', 'historique', 'supprimerVocal', 'exporter']
+const FONCTIONS = ['demarrage', 'deposer', 'annuler', 'vocal', 'historique', 'supprimerVocal', 'exporter', 'estimer', 'reglages', 'regler', 'enregistrerCle', 'depenses']
 
 test('le backend expose les fonctions attendues', () => {
   for (const nom of FONCTIONS) assert.match(source, new RegExp(`async ${nom}\\(`))
@@ -23,6 +23,14 @@ test('le backend reconnaît Windows pour trouver ses outils', () => {
   assert.match(source, /tjs\.env\.OS === 'Windows_NT'/)
   assert.match(source, /pathEnv: tjs\.env\.PATH \?\? tjs\.env\.Path/)
   assert.match(source, /windows: WINDOWS/)
+})
+
+test('les clés passent seulement par app.secrets, sous deux noms', () => {
+  assert.match(source, /const SECRETS = \['openai', 'anthropic'\]/)
+  assert.match(source, /app\.secrets\.set\(nom, valeur\)/)
+  assert.match(source, /app\.secrets\.delete\(nom\)/)
+  assert.doesNotMatch(source, /ecrireReglage\([^)]*valeur\.trim/)
+  assert.match(source, /if \(!SECRETS\.includes\(nom\)\)/)
 })
 
 test('les programmes tournent hors du processus et s’arrêtent sur annulation', () => {

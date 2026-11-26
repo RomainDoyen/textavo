@@ -1,6 +1,7 @@
 // Faux io pour le pipeline : fichiers en mémoire, vraie base node:sqlite, programmes simulés.
 import { DatabaseSync } from 'node:sqlite'
 import { ouvrirDepot } from '../src/backend/lib/db.js'
+import { lireReglages } from '../src/shared/reglages.js'
 
 export const SEGMENTS = [
   { debut: 0, fin: 14.2, texte: 'Bonjour, c’est Marie de l’atelier Lebon.' },
@@ -49,7 +50,42 @@ export function scenarioLocal({ segments = SEGMENTS, langue = 'fr', secondes = 9
   }
 }
 
-export function fauxIo({ fichiers = { '/in/Vocal_Marie.m4a': new Uint8Array(1000) }, outils, scenario = scenarioLocal() } = {}) {
+const hms = (s) => `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`
+
+export function scenarioCloud({ secondes = 90, silences = [28.5, 61] } = {}) {
+  return async (argv, _options, io) => {
+    if (argv.includes('-af')) {
+      return { code: 0, stderr: silences.map((s) => `[silencedetect @ 0x1] silence_start: ${s - 0.2}\n[silencedetect @ 0x1] silence_end: ${s + 0.2} | silence_duration: 0.4`).join('\n') }
+    }
+    if (argv.includes('-ss')) {
+      const duree = Number(argv[argv.indexOf('-t') + 1])
+      io.files.set(argv.at(-1), new Uint8Array(44 + Math.round(duree * 32000)))
+      return { code: 0, stderr: '' }
+    }
+    if (argv.includes('-y')) {
+      io.files.set(argv.at(-1), new Uint8Array(44 + secondes * 32000))
+      return { code: 0, stderr: '' }
+    }
+    return { code: 1, stderr: `Input #0, mp3\n  Duration: ${hms(secondes)}, start: 0.000000, bitrate: 64 kb/s\nAt least one output file must be specified\n` }
+  }
+}
+
+export function reponsesOpenAI(file) {
+  const restantes = [...file]
+  const appels = []
+  const fetch = async (url, options) => {
+    appels.push({ url, fichier: options.body.get('file')?.name })
+    const r = restantes.length > 1 ? restantes.shift() : restantes[0]
+    if (typeof r === 'function') return r()
+    if (r === 'reseau') throw new TypeError('fetch failed')
+    return { ok: r.statut >= 200 && r.statut < 300, status: r.statut, text: async () => JSON.stringify(r.corps ?? {}) }
+  }
+  return { fetch, appels }
+}
+
+export const texte = (text, code = null) => ({ statut: 200, corps: { text, languages: code ? [{ code }] : [] } })
+
+export function fauxIo({ fichiers = { '/in/Vocal_Marie.m4a': new Uint8Array(1000) }, outils, scenario = scenarioLocal(), reglages = {}, cles = {}, fetch } = {}) {
   const files = new Map(Object.entries(fichiers))
   let horloge = 1_700_000_000_000
   let dossiers = 0
@@ -60,6 +96,11 @@ export function fauxIo({ fichiers = { '/in/Vocal_Marie.m4a': new Uint8Array(1000
   const io = {
     repo: depotMemoire(),
     threads: 4,
+    reglages: () => lireReglages(reglages),
+    cle: async (nom) => cles[nom] ?? null,
+    fetch: fetch ?? (async () => {
+      throw new Error('fetch non prévu dans ce test')
+    }),
     files,
     lances: [],
     pousses: [],

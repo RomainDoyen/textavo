@@ -4,12 +4,27 @@ import { ouvrirDepot } from './lib/db.js'
 import { sha256Hex } from './lib/hash.js'
 import { creerPipeline } from './lib/pipeline.js'
 import { outilsManquants, resoudreOutils } from './lib/tools.js'
+import { debutMois } from '../shared/couts.js'
 import { requeteFts } from '../shared/search.js'
 import { versSrt, versTxt } from '../shared/exports.js'
+import { lireReglages, validerReglage } from '../shared/reglages.js'
 
 const tjs: any = (globalThis as any).tjs
 const decoder = new TextDecoder()
 const WINDOWS = tjs.env.OS === 'Windows_NT'
+const SECRETS = ['openai', 'anthropic']
+
+async function lireSecret(app: any, nom: string): Promise<string | null> {
+  try {
+    return (await app.secrets.get(nom)) || null
+  } catch {
+    return null
+  }
+}
+
+async function presenceCles(app: any) {
+  return { openai: Boolean(await lireSecret(app, 'openai')), anthropic: Boolean(await lireSecret(app, 'anthropic')) }
+}
 
 function codeSortie(statut: any): number {
   if (statut && typeof statut.term_signal === 'number' && statut.term_signal !== 0) return 128 + statut.term_signal
@@ -94,8 +109,12 @@ async function creerEtat(app: any) {
   const chemins = await app.paths()
   await tjs.makeDir(chemins.data, { recursive: true })
   const depot = ouvrirDepot(new Database(`${chemins.data}/vocaux.db`))
+  const reglages = () => lireReglages(depot.lireReglages())
   const io: any = {
     repo: depot,
+    reglages,
+    cle: (nom: string) => lireSecret(app, nom),
+    fetch: (url: string, options: any) => fetch(url, options),
     threads: Math.max(1, Math.min(8, (tjs.system?.cpus?.length ?? 4) - 1)),
     now: () => Date.now(),
     push: (nom: string, donnees: unknown) => app.push(nom, donnees),
@@ -105,10 +124,15 @@ async function creerEtat(app: any) {
     readBytes: (chemin: string) => tjs.readFile(chemin),
     tempDir: () => tjs.makeTempDir(`${tjs.tmpDir}/vocaux-XXXXXX`),
     removeDir: (chemin: string) => tjs.remove(chemin),
+    removeFile: (chemin: string) => tjs.remove(chemin),
     run: lancer,
-    tools: () => resoudreOutils({ executables: chemins.executables, resources: chemins.resources, pathEnv: tjs.env.PATH ?? tjs.env.Path, existe, lister, windows: WINDOWS }),
+    tools: () => resoudreOutils({ executables: chemins.executables, resources: chemins.resources, pathEnv: tjs.env.PATH ?? tjs.env.Path, existe, lister, windows: WINDOWS }, reglages().modele),
   }
-  return { chemins, depot, io, pipeline: creerPipeline(io) }
+  const depenses = () => {
+    const { plafondEur, cloudActive } = reglages()
+    return { depenseEur: depot.depensesDepuis(debutMois(Date.now())), plafondEur, cloudActive }
+  }
+  return { chemins, depot, io, reglages, depenses, pipeline: creerPipeline(io) }
 }
 
 let etat: Promise<any> | null = null
@@ -120,8 +144,40 @@ export async function init(app: any) {
 
 export const api = {
   async demarrage(_args: any, app: any) {
-    const { io, depot, pipeline } = await pret(app)
-    return { ok: true, manque: outilsManquants(await io.tools()), contacts: depot.listerContacts(), recents: depot.derniersVocaux(3), travail: pipeline.enCours() }
+    const { io, depot, pipeline, reglages, depenses } = await pret(app)
+    return {
+      ok: true, manque: outilsManquants(await io.tools()), contacts: depot.listerContacts(), recents: depot.derniersVocaux(3), travail: pipeline.enCours(),
+      reglages: reglages(), cles: await presenceCles(app), depenses: depenses(),
+    }
+  },
+  async estimer(args: any, app: any) {
+    return (await pret(app)).pipeline.estimer(args ?? {})
+  },
+  async reglages(_args: any, app: any) {
+    const { io, reglages } = await pret(app)
+    return { ok: true, reglages: reglages(), cles: await presenceCles(app), modeles: (await io.tools()).modeles }
+  },
+  async regler(args: any, app: any) {
+    const { depot, reglages, depenses } = await pret(app)
+    const r = validerReglage(String(args?.nom ?? ''), args?.valeur)
+    if (!r.ok) return r
+    depot.ecrireReglage(args.nom, r.valeur)
+    return { ok: true, reglages: reglages(), depenses: depenses() }
+  },
+  async enregistrerCle(args: any, app: any) {
+    const nom = String(args?.nom ?? '')
+    if (!SECRETS.includes(nom)) return { ok: false, raison: 'Clé inconnue.' }
+    const valeur = typeof args?.valeur === 'string' ? args.valeur.trim() : ''
+    try {
+      if (valeur) await app.secrets.set(nom, valeur)
+      else await app.secrets.delete(nom)
+    } catch {
+      return { ok: false, raison: "Le trousseau du système n'a pas pu enregistrer la clé." }
+    }
+    return { ok: true, cles: await presenceCles(app) }
+  },
+  async depenses(_args: any, app: any) {
+    return { ok: true, ...(await pret(app)).depenses() }
   },
   async deposer(args: any, app: any) {
     return (await pret(app)).pipeline.deposer(args ?? {})

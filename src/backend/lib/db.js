@@ -146,6 +146,13 @@ export function ouvrirDepot(db) {
       ).map((ligne) => ({ ...contactDepuis(ligne), nbVocaux: ligne.nb_vocaux }))
     },
 
+    creerContact({ nom, precision = '', cloudAutorise = true, conservationMois = CONSERVATION_DEFAUT }) {
+      return un(
+        'INSERT INTO contacts (nom, precision, cloud_autorise, conservation_mois) VALUES (?, ?, ?, ?) RETURNING id',
+        nom, precision, cloudAutorise ? 1 : 0, conservationMois,
+      ).id
+    },
+
     lireContact(id) {
       const ligne = un('SELECT * FROM contacts WHERE id = ?', id)
       return ligne ? contactDepuis(ligne) : null
