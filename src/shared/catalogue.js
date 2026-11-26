@@ -23,12 +23,13 @@ export function systeme({ env = {}, plateforme = '' } = {}) {
   return os && arch ? `${os}-${arch}` : null
 }
 
-export function fichiersAInstaller({ outils, modele, depot = DEPOT }) {
+export function fichiersAInstaller({ outils, modele, depot = DEPOT, miroirModeles = '' }) {
   const choisi = MODELES.find((m) => m.fichier === modele)
   if (!outils?.length || !choisi) return null
   const base = String(depot).replace(/\/+$/, '')
+  const urlModele = miroirModeles ? `${String(miroirModeles).replace(/\/+$/, '')}/${choisi.fichier}` : choisi.url
   return [
     ...outils.map((o) => ({ nom: o.nom, dossier: 'outils', url: `${base}/${o.asset}`, taille: o.taille, sha256: o.sha256, executable: !/\.dll$/i.test(o.nom) })),
-    { nom: choisi.fichier, dossier: 'models', url: choisi.url, taille: choisi.taille, sha256: choisi.sha256, executable: false },
+    { nom: choisi.fichier, dossier: 'models', url: urlModele, taille: choisi.taille, sha256: choisi.sha256, executable: false },
   ]
 }

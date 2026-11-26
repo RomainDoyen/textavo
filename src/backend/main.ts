@@ -219,7 +219,7 @@ export const api = {
     if (!MODELES.some((m) => m.fichier === modele)) return { ok: false, raison: 'Modèle de transcription inconnu.' }
     if (installationEnCours) return { ok: false, raison: 'Une installation est déjà en cours.' }
     const outils = (SYSTEME && OUTILS[SYSTEME as keyof typeof OUTILS]) || []
-    const fichiers = fichiersAInstaller({ outils, modele, depot: tjs.env.TEXTAVO_OUTILS_URL || DEPOT })
+    const fichiers = fichiersAInstaller({ outils, modele, depot: tjs.env.TEXTAVO_OUTILS_URL || DEPOT, miroirModeles: tjs.env.TEXTAVO_MODELES_URL })
     if (!fichiers) return { ok: false, raison: 'Textavo ne propose pas encore ses outils pour ce système.' }
     const controleur = new AbortController()
     installationEnCours = controleur

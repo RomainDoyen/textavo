@@ -17,6 +17,7 @@ async function telecharger(f, io, signal, progression) {
     await io.supprimer(part)
     recus = 0
   }
+  progression(recus, true)
   if (recus === f.taille) return
   let reponse
   try {
@@ -45,6 +46,7 @@ async function telecharger(f, io, signal, progression) {
   } finally {
     await sortie.close()
   }
+  if (recus < f.taille) throw new Error(PAS_DE_RESEAU)
 }
 
 async function mettreEnPlace(f, io) {
@@ -69,12 +71,10 @@ export async function installer(fichiers, io, { signal, push = () => {} } = {}) 
     let dernier = 0
     for (const f of restants) {
       await io.creerDossier(`${io.racine}/${f.dossier}`)
-      const etat = (recus) => ({ etape: 'telechargement', fichier: f.nom, recus, taille: f.taille, pourcent: ((faits + recus) / total) * 100 })
-      push(etat(0))
-      await telecharger(f, io, signal, (recus) => {
-        if (io.now() - dernier < 200) return
+      await telecharger(f, io, signal, (recus, force) => {
+        if (!force && io.now() - dernier < 200) return
         dernier = io.now()
-        push(etat(recus))
+        push({ etape: 'telechargement', fichier: f.nom, recus, taille: f.taille, cumul: faits + recus, total, pourcent: ((faits + recus) / total) * 100 })
       })
       faits += f.taille
     }

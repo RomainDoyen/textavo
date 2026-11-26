@@ -30,6 +30,7 @@ test('l’installation télécharge vers le dossier de données et retient le mo
   assert.match(source, /rendreExecutable: \(chemin: string\) => tjs\.chmod\(chemin, 0o755\)/)
   assert.match(source, /ouvrirAjout: \(chemin: string\) => tjs\.open\(chemin, 'a'\)/)
   assert.match(source, /depot: tjs\.env\.TEXTAVO_OUTILS_URL \|\| DEPOT/)
+  assert.match(source, /miroirModeles: tjs\.env\.TEXTAVO_MODELES_URL/)
   assert.match(source, /if \(r\.ok\) depot\.ecrireReglage\('modele', modele\)/)
   assert.match(source, /if \(installationEnCours\) return/)
   assert.match(source, /installation: manque\.length \? await infosInstallation\(etatApp\) : null/)

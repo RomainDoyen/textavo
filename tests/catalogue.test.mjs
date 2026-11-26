@@ -35,3 +35,10 @@ test('en développement, les outils peuvent venir d’un serveur local', () => {
   assert.equal(fichiers[0].url, 'http://127.0.0.1:8766/linux-x86_64-ffmpeg')
   assert.equal(fichiers[1].url, MODELES[0].url)
 })
+
+test('en développement, les modèles peuvent aussi venir d’un serveur local', () => {
+  const outils = [{ nom: 'ffmpeg', asset: 'linux-x86_64-ffmpeg', taille: 9, sha256: 'a'.repeat(64) }]
+  const fichiers = fichiersAInstaller({ outils, modele: 'ggml-tiny.bin', miroirModeles: 'http://127.0.0.1:8766/' })
+  assert.equal(fichiers[1].url, 'http://127.0.0.1:8766/ggml-tiny.bin')
+  assert.equal(fichiers[1].sha256, MODELES[0].sha256)
+})

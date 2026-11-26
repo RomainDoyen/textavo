@@ -74,9 +74,21 @@ test('la progression nomme le fichier et compte sur le total', async () => {
   const etats = []
   await installer(FICHIERS, io, { push: (etat) => etats.push(etat) })
   const telechargements = etats.filter((e) => e.etape === 'telechargement')
-  assert.deepEqual(telechargements[0], { etape: 'telechargement', fichier: 'ffmpeg', recus: 0, taille: FFMPEG.length, pourcent: 0 })
+  const total = FFMPEG.length + MODELE.length
+  assert.deepEqual(telechargements[0], { etape: 'telechargement', fichier: 'ffmpeg', recus: 0, taille: FFMPEG.length, cumul: 0, total, pourcent: 0 })
   assert.ok(telechargements.some((e) => e.fichier === 'ggml-base.bin'))
-  assert.ok(telechargements.every((e) => e.pourcent >= 0 && e.pourcent <= 100))
+  assert.ok(telechargements.every((e) => e.pourcent >= 0 && e.pourcent <= 100 && e.cumul <= total))
+})
+
+test('à la reprise, la progression part de ce qui est déjà reçu', async () => {
+  const io = fauxDisque({ fichiers: { '/data/outils/ffmpeg.part': FFMPEG, '/data/models/ggml-base.bin.part': MODELE.slice(0, 6) } })
+  const etats = []
+  await installer(FICHIERS, io, { push: (etat) => etats.push(etat) })
+  const telechargements = etats.filter((e) => e.etape === 'telechargement')
+  assert.deepEqual(telechargements.find((e) => e.fichier === 'ffmpeg'), { etape: 'telechargement', fichier: 'ffmpeg', recus: FFMPEG.length, taille: FFMPEG.length, cumul: FFMPEG.length, total: FFMPEG.length + MODELE.length, pourcent: (FFMPEG.length / (FFMPEG.length + MODELE.length)) * 100 })
+  assert.equal(telechargements.find((e) => e.fichier === 'ggml-base.bin').recus, 6)
+  const pourcents = telechargements.map((e) => e.pourcent)
+  assert.deepEqual(pourcents, [...pourcents].sort((a, b) => a - b))
 })
 
 test('un téléchargement interrompu reprend où il s’est arrêté', async () => {
@@ -115,6 +127,13 @@ test('sans réseau, la partie déjà reçue est gardée', async () => {
   const io = fauxDisque({ serveur: { 'https://x/ffmpeg': FFMPEG }, fichiers: { '/data/models/ggml-base.bin.part': MODELE.slice(0, 6) } })
   assert.deepEqual(await installer(FICHIERS, io), { ok: false, raison: PAS_DE_RESEAU })
   assert.equal(io.disque.get('/data/models/ggml-base.bin.part').length, 6)
+})
+
+test('une connexion fermée avant la fin garde la partie reçue', async () => {
+  const io = fauxDisque({ serveur: { ...SERVEUR, 'https://x/base': MODELE.slice(0, 4) } })
+  assert.deepEqual(await installer(FICHIERS, io), { ok: false, raison: PAS_DE_RESEAU })
+  assert.deepEqual(io.disque.get('/data/models/ggml-base.bin.part'), MODELE.slice(0, 4))
+  assert.equal(io.disque.has('/data/models/ggml-base.bin'), false)
 })
 
 test('une réponse HTTP inattendue est nommée', async () => {
