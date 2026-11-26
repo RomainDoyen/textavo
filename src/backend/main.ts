@@ -3,6 +3,7 @@ import { Database } from 'tjs:sqlite'
 import { ouvrirDepot } from './lib/db.js'
 import { sha256Hex } from './lib/hash.js'
 import { creerPipeline } from './lib/pipeline.js'
+import { creerResumes } from './lib/resumes.js'
 import { outilsManquants, resoudreOutils } from './lib/tools.js'
 import { validerContact } from '../shared/contacts.js'
 import { debutMois } from '../shared/couts.js'
@@ -133,7 +134,7 @@ async function creerEtat(app: any) {
     const { plafondEur, cloudActive } = reglages()
     return { depenseEur: depot.depensesDepuis(debutMois(Date.now())), plafondEur, cloudActive }
   }
-  return { chemins, depot, io, reglages, depenses, pipeline: creerPipeline(io) }
+  return { chemins, depot, io, reglages, depenses, pipeline: creerPipeline(io), resumes: creerResumes(io) }
 }
 
 let etat: Promise<any> | null = null
@@ -176,6 +177,15 @@ export const api = {
       return { ok: false, raison: "Le trousseau du système n'a pas pu enregistrer la clé." }
     }
     return { ok: true, cles: await presenceCles(app) }
+  },
+  async estimerResume(args: any, app: any) {
+    return (await pret(app)).resumes.estimer({ vocalId: Number(args?.vocalId) })
+  },
+  async resumer(args: any, app: any) {
+    const { depot, resumes, depenses } = await pret(app)
+    const vocalId = Number(args?.vocalId)
+    const r = await resumes.resumer({ vocalId, origine: args?.origine, confirme: args?.confirme === true })
+    return r.ok ? { ...r, vocal: depot.lireVocal(vocalId), depenses: depenses() } : r
   },
   async creerContact(args: any, app: any) {
     const { depot } = await pret(app)

@@ -4,7 +4,7 @@ import test from 'node:test'
 
 const source = await readFile(new URL('../src/backend/main.ts', import.meta.url), 'utf8')
 
-const FONCTIONS = ['demarrage', 'deposer', 'annuler', 'vocal', 'historique', 'supprimerVocal', 'exporter', 'estimer', 'reglages', 'regler', 'enregistrerCle', 'depenses', 'creerContact', 'modifierContact', 'supprimerContact']
+const FONCTIONS = ['demarrage', 'deposer', 'annuler', 'vocal', 'historique', 'supprimerVocal', 'exporter', 'estimer', 'reglages', 'regler', 'enregistrerCle', 'depenses', 'creerContact', 'modifierContact', 'supprimerContact', 'estimerResume', 'resumer']
 
 test('le backend expose les fonctions attendues', () => {
   for (const nom of FONCTIONS) assert.match(source, new RegExp(`async ${nom}\\(`))

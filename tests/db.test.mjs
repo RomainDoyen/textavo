@@ -75,6 +75,19 @@ test('les contacts se lisent avec leurs réglages et leur nombre de vocaux', () 
   assert.equal(depot.lireContact(5), null)
 })
 
+test('un résumé enregistré se relit et se retrouve par la recherche', () => {
+  const db = new DatabaseSync(':memory:')
+  const depot = ouvrirDepot(db)
+  const id = depot.enregistrerVocal(vocal())
+  depot.enregistrerResume({ vocalId: id, origine: 'local', texte: 'Rappeler Marie avant vendredi', modele: 'mistral', coutEur: 0, creeLe: 2000 })
+  assert.deepEqual(depot.lireVocal(id).resumes, [{ origine: 'local', texte: 'Rappeler Marie avant vendredi', modele: 'mistral', coutEur: 0, creeLe: 2000 }])
+  assert.deepEqual(depot.chercherVocaux({ fts: '"vendredi"' }).map((v) => v.id), [id])
+  assert.throws(() => depot.enregistrerResume({ vocalId: id, origine: 'local', texte: 'x', modele: 'm', coutEur: 0, creeLe: 3 }), /UNIQUE/)
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM recherche WHERE source = 'resume'").get().n, 1)
+  depot.supprimerVocal(id)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM recherche').get().n, 0)
+})
+
 test('un contact se crée et se modifie champ par champ', () => {
   const depot = ouvrirDepot(new DatabaseSync(':memory:'))
   const id = depot.creerContact({ nom: 'Marie Lebon', precision: 'Atelier Lebon' })

@@ -196,6 +196,17 @@ export function ouvrirDepot(db) {
         .map((ligne) => ({ ...resumeVocal(ligne), extrait: ligne.extrait }))
     },
 
+    enregistrerResume({ vocalId, origine, texte, modele, coutEur = 0, creeLe }) {
+      return transaction(() => {
+        const { id } = un(
+          'INSERT INTO resumes (vocal_id, origine, texte, modele, cout_eur, cree_le) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
+          vocalId, origine, texte, modele, coutEur, creeLe,
+        )
+        executer("INSERT INTO recherche (vocal_id, source, texte) VALUES (?, 'resume', ?)", vocalId, texte)
+        return id
+      })
+    },
+
     lireReglages() {
       return Object.fromEntries(tout('SELECT nom, valeur FROM reglages').map((ligne) => [ligne.nom, JSON.parse(ligne.valeur)]))
     },
