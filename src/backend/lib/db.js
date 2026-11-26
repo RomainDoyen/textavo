@@ -146,5 +146,31 @@ export function ouvrirDepot(db) {
       const ligne = un('SELECT * FROM contacts WHERE id = ?', id)
       return ligne ? contactDepuis(ligne) : null
     },
+
+    chercherVocaux({ fts = null, contactId = null, limite = 200 } = {}) {
+      if (!fts) {
+        return tout(
+          'SELECT v.id, v.nom, v.duree, v.moteur, v.cree_le, c.nom AS contact_nom FROM vocaux v LEFT JOIN contacts c ON c.id = v.contact_id WHERE (? IS NULL OR v.contact_id = ?) ORDER BY v.cree_le DESC, v.id DESC LIMIT ?',
+          contactId, contactId, limite,
+        ).map((ligne) => ({ ...resumeVocal(ligne), extrait: null }))
+      }
+      const vus = new Set()
+      return tout(
+        `SELECT v.id, v.nom, v.duree, v.moteur, v.cree_le, c.nom AS contact_nom, snippet(recherche, 2, char(2), char(3), '…', 12) AS extrait
+         FROM recherche JOIN vocaux v ON v.id = recherche.vocal_id LEFT JOIN contacts c ON c.id = v.contact_id
+         WHERE recherche MATCH ? AND (? IS NULL OR v.contact_id = ?)
+         ORDER BY bm25(recherche) LIMIT ?`,
+        fts, contactId, contactId, limite,
+      )
+        .filter((ligne) => !vus.has(ligne.id) && vus.add(ligne.id))
+        .map((ligne) => ({ ...resumeVocal(ligne), extrait: ligne.extrait }))
+    },
+
+    supprimerVocal(id) {
+      transaction(() => {
+        executer('DELETE FROM recherche WHERE vocal_id = ?', id)
+        executer('DELETE FROM vocaux WHERE id = ?', id)
+      })
+    },
   }
 }

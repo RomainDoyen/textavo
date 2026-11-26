@@ -20,3 +20,8 @@ export function marquer(texte, recherche) {
   if (depart < source.length) parties.push({ texte: source.slice(depart), marque: false })
   return parties
 }
+
+export function requeteFts(saisie) {
+  const mots = String(saisie ?? '').match(/[\p{L}\p{N}]+/gu) ?? []
+  return mots.length ? mots.map((mot) => `"${mot}"*`).join(' ') : null
+}

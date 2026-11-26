@@ -4,6 +4,7 @@ import { ouvrirDepot } from './lib/db.js'
 import { sha256Hex } from './lib/hash.js'
 import { creerPipeline } from './lib/pipeline.js'
 import { outilsManquants, resoudreOutils } from './lib/tools.js'
+import { requeteFts } from '../shared/search.js'
 
 const tjs: any = (globalThis as any).tjs
 const decoder = new TextDecoder()
@@ -128,5 +129,14 @@ export const api = {
   },
   async vocal(args: any, app: any) {
     return (await pret(app)).depot.lireVocal(Number(args?.id)) ?? { ok: false, raison: 'Vocal introuvable.' }
+  },
+  async historique(args: any, app: any) {
+    const { depot } = await pret(app)
+    const contactId = args?.contactId == null ? null : Number(args.contactId)
+    return { ok: true, vocaux: depot.chercherVocaux({ fts: requeteFts(args?.recherche), contactId, limite: 200 }) }
+  },
+  async supprimerVocal(args: any, app: any) {
+    ;(await pret(app)).depot.supprimerVocal(Number(args?.id))
+    return { ok: true }
   },
 }

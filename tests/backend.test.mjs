@@ -4,8 +4,10 @@ import test from 'node:test'
 
 const source = await readFile(new URL('../src/backend/main.ts', import.meta.url), 'utf8')
 
-test('le backend expose les fonctions de la couche 1', () => {
-  for (const nom of ['demarrage', 'deposer', 'annuler', 'vocal']) assert.match(source, new RegExp(`async ${nom}\\(`))
+const FONCTIONS = ['demarrage', 'deposer', 'annuler', 'vocal', 'historique', 'supprimerVocal', 'exporter']
+
+test('le backend expose les fonctions attendues', () => {
+  for (const nom of FONCTIONS) assert.match(source, new RegExp(`async ${nom}\\(`))
   assert.match(source, /export const api = \{/)
   assert.match(source, /export async function init\(/)
 })
