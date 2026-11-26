@@ -52,6 +52,10 @@ CREATE TABLE IF NOT EXISTS appels_payants (
   taux REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS appels_date ON appels_payants (cree_le);
+CREATE TABLE IF NOT EXISTS reglages (
+  nom TEXT PRIMARY KEY,
+  valeur TEXT NOT NULL
+);
 CREATE VIRTUAL TABLE IF NOT EXISTS recherche USING fts5(vocal_id UNINDEXED, source UNINDEXED, texte, tokenize = 'unicode61 remove_diacritics 2');
 `
 
@@ -164,6 +168,34 @@ export function ouvrirDepot(db) {
       )
         .filter((ligne) => !vus.has(ligne.id) && vus.add(ligne.id))
         .map((ligne) => ({ ...resumeVocal(ligne), extrait: ligne.extrait }))
+    },
+
+    lireReglages() {
+      return Object.fromEntries(tout('SELECT nom, valeur FROM reglages').map((ligne) => [ligne.nom, JSON.parse(ligne.valeur)]))
+    },
+
+    ecrireReglage(nom, valeur) {
+      executer('INSERT INTO reglages (nom, valeur) VALUES (?, ?) ON CONFLICT (nom) DO UPDATE SET valeur = excluded.valeur', nom, JSON.stringify(valeur))
+    },
+
+    enregistrerAppel({ creeLe, fournisseur, vocalId = null, unite, quantite, coutUsd, coutEur, taux }) {
+      return un(
+        'INSERT INTO appels_payants (cree_le, fournisseur, vocal_id, unite, quantite, cout_usd, cout_eur, taux) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
+        creeLe, fournisseur, vocalId, unite, quantite, coutUsd, coutEur, taux,
+      ).id
+    },
+
+    rattacherAppels(ids, vocalId) {
+      const rattacher = db.prepare('UPDATE appels_payants SET vocal_id = ? WHERE id = ?')
+      for (const id of ids) rattacher.run(vocalId, id)
+    },
+
+    appelsDuVocal(vocalId) {
+      return tout('SELECT fournisseur, unite, quantite, cout_eur AS coutEur, cree_le AS creeLe FROM appels_payants WHERE vocal_id = ? ORDER BY cree_le, id', vocalId)
+    },
+
+    depensesDepuis(ms) {
+      return un('SELECT COALESCE(SUM(cout_eur), 0) AS total FROM appels_payants WHERE cree_le >= ?', ms).total
     },
 
     supprimerVocal(id) {

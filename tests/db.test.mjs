@@ -43,6 +43,28 @@ test('les derniers vocaux arrivent du plus récent au plus ancien', () => {
   assert.deepEqual(recents[0], { id: 2, nom: 'Vocal_b.ogg', duree: 872, moteur: 'cloud', creeLe: 3, contactNom: 'Marie Lebon' })
 })
 
+test('les réglages font l’aller-retour en JSON', () => {
+  const depot = ouvrirDepot(new DatabaseSync(':memory:'))
+  assert.deepEqual(depot.lireReglages(), {})
+  depot.ecrireReglage('cloudActive', true)
+  depot.ecrireReglage('plafondEur', 25)
+  depot.ecrireReglage('plafondEur', 30)
+  assert.deepEqual(depot.lireReglages(), { cloudActive: true, plafondEur: 30 })
+})
+
+test('les appels payants s’additionnent depuis le début du mois', () => {
+  const depot = ouvrirDepot(new DatabaseSync(':memory:'))
+  const appel = { fournisseur: 'openai', vocalId: null, unite: 'minutes', quantite: 0.5, coutUsd: 0.00225, coutEur: 0.00207, taux: 0.92 }
+  const a = depot.enregistrerAppel({ ...appel, creeLe: 100 })
+  const b = depot.enregistrerAppel({ ...appel, creeLe: 200 })
+  depot.enregistrerAppel({ ...appel, creeLe: 50, coutEur: 5 })
+  assert.ok(Math.abs(depot.depensesDepuis(100) - 0.00414) < 1e-12)
+  assert.equal(depot.depensesDepuis(1000), 0)
+  const id = depot.enregistrerVocal(vocal())
+  depot.rattacherAppels([a, b], id)
+  assert.deepEqual(depot.appelsDuVocal(id).map((ligne) => ligne.creeLe), [100, 200])
+})
+
 test('les contacts se lisent avec leurs réglages et leur nombre de vocaux', () => {
   const db = new DatabaseSync(':memory:')
   const depot = ouvrirDepot(db)
