@@ -137,7 +137,7 @@ async function creerEtat(app: any) {
     removeDir: (chemin: string) => tjs.remove(chemin),
     removeFile: (chemin: string) => tjs.remove(chemin),
     run: lancer,
-    tools: () => resoudreOutils({ executables: chemins.executables, resources: chemins.resources, pathEnv: tjs.env.PATH ?? tjs.env.Path, existe, lister, windows: WINDOWS }, reglages().modele),
+    tools: () => resoudreOutils({ executables: chemins.executables, resources: chemins.resources, donnees: chemins.data, pathEnv: tjs.env.PATH ?? tjs.env.Path, existe, lister, windows: WINDOWS }, reglages().modele),
   }
   const depenses = () => {
     const { plafondEur, cloudActive } = reglages()

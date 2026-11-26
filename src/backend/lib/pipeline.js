@@ -183,7 +183,7 @@ export function creerPipeline(io) {
 
       const outils = await io.tools()
       const manque = moteur === 'local' ? outilsManquants(outils) : outils.ffmpeg ? [] : ['ffmpeg']
-      if (manque.length) return { ok: false, raison: `Il manque ${manque.join(', ')}. Lancez « npm run outils ».` }
+      if (manque.length) return { ok: false, raison: `Il manque ${manque.join(', ')}. Relancez Textavo pour réinstaller les outils.` }
 
       dossier = await io.tempDir()
       publier({ etape: 'conversion', pourcent: pourcentGlobal('conversion') })

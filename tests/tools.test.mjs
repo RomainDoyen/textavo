@@ -45,8 +45,26 @@ test('le modèle demandé est choisi, sinon base, sinon le premier', async () =>
 })
 
 test('les outils manquants sont nommés', () => {
-  assert.deepEqual(outilsManquants({ ffmpeg: null, whisper: '/w', modele: null }), ['ffmpeg', 'un modèle GGML dans resources/models/'])
+  assert.deepEqual(outilsManquants({ ffmpeg: null, whisper: '/w', modele: null }), ['ffmpeg', 'un modèle de transcription'])
   assert.deepEqual(outilsManquants({ ffmpeg: '/f', whisper: '/w', modele: '/m' }), [])
+})
+
+test('les outils et modèles installés dans le dossier de données sont trouvés', async () => {
+  const existe = present(['/data/outils/ffmpeg', '/data/outils/whisper-cli'])
+  const lister = async (dossier) => (dossier === '/data/models' ? ['ggml-base.bin', 'ggml-small.bin.part'] : [])
+  const outils = await resoudreOutils({ executables: null, resources: '/res', donnees: '/data', pathEnv: '', existe, lister })
+  assert.deepEqual(outils, { ffmpeg: '/data/outils/ffmpeg', whisper: '/data/outils/whisper-cli', modeles: ['ggml-base.bin'], modeleNom: 'ggml-base.bin', modele: '/data/models/ggml-base.bin' })
+})
+
+test('ce que le développement embarque passe avant le dossier de données', async () => {
+  const existe = present(['/exe/ffmpeg', '/data/outils/ffmpeg', '/data/outils/whisper-cli', '/usr/bin/whisper-cli'])
+  const lister = async (dossier) => (dossier === '/res/models' ? ['ggml-base.bin'] : ['ggml-base.bin', 'ggml-tiny.bin'])
+  const outils = await resoudreOutils({ executables: '/exe', resources: '/res', donnees: '/data', pathEnv: '/usr/bin', existe, lister })
+  assert.equal(outils.ffmpeg, '/exe/ffmpeg')
+  assert.equal(outils.whisper, '/data/outils/whisper-cli')
+  assert.deepEqual(outils.modeles, ['ggml-base.bin', 'ggml-tiny.bin'])
+  assert.equal(outils.modele, '/res/models/ggml-base.bin')
+  assert.equal((await resoudreOutils({ executables: '/exe', resources: '/res', donnees: '/data', pathEnv: '', existe, lister }, 'ggml-tiny.bin')).modele, '/data/models/ggml-tiny.bin')
 })
 
 test('le script d’outils épingle whisper.cpp et télécharge ce qu’il faut', async () => {
