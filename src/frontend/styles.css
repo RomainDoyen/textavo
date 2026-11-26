@@ -1,0 +1,12 @@
+@font-face{font-family:'Inter';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/inter-latin.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/inter-latin.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/inter-latin.woff2) format('woff2')}
+body{margin:0}
+*{box-sizing:border-box}
+a{text-decoration:none}
+button,input,select{font-family:inherit}
+svg.i{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #4F46E5;outline-offset:2px}
+mark{background:#FEF0C7;color:#101828;border-radius:3px;padding:0 2px}
+button:disabled{cursor:not-allowed;opacity:.5}
+[role="link"]{cursor:pointer}
