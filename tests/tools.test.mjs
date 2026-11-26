@@ -22,6 +22,17 @@ test('un programme embarqué passe avant le PATH', async () => {
   assert.equal(await trouverProgramme('absent', { executables: null, pathEnv: '/usr/bin', existe }), null)
 })
 
+test('sous Windows, le PATH se coupe sur ; et les programmes finissent par .exe', async () => {
+  const existe = present(['C:\\Outils\\ffmpeg\\bin/ffmpeg.exe', 'C:\\App\\executables/whisper-cli.exe'])
+  const windows = true
+  assert.equal(await trouverProgramme('ffmpeg', { executables: 'C:\\App\\executables\\', pathEnv: 'C:\\Windows;"C:\\Outils\\ffmpeg\\bin"', existe, windows }), 'C:\\Outils\\ffmpeg\\bin/ffmpeg.exe')
+  assert.equal(await trouverProgramme('whisper-cli', { executables: 'C:\\App\\executables\\', pathEnv: 'C:\\Windows', existe, windows }), 'C:\\App\\executables/whisper-cli.exe')
+  assert.equal(await trouverProgramme('ffmpeg', { executables: null, pathEnv: 'C:\\Outils\\ffmpeg\\bin', existe }), null)
+  const outils = await resoudreOutils({ executables: 'C:\\App\\executables', resources: null, pathEnv: 'C:\\Outils\\ffmpeg\\bin', existe, lister: async () => [], windows })
+  assert.equal(outils.ffmpeg, 'C:\\Outils\\ffmpeg\\bin/ffmpeg.exe')
+  assert.equal(outils.whisper, 'C:\\App\\executables/whisper-cli.exe')
+})
+
 test('le modèle demandé est choisi, sinon base, sinon le premier', async () => {
   const commun = { executables: '/exe', resources: '/res', pathEnv: '', existe: present(['/exe/ffmpeg', '/exe/whisper-cli']) }
   const lister = async () => ['ggml-tiny.bin', 'ggml-base.bin', 'notes.txt']

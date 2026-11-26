@@ -9,6 +9,7 @@ import { versSrt, versTxt } from '../shared/exports.js'
 
 const tjs: any = (globalThis as any).tjs
 const decoder = new TextDecoder()
+const WINDOWS = tjs.env.OS === 'Windows_NT'
 
 function codeSortie(statut: any): number {
   if (statut && typeof statut.term_signal === 'number' && statut.term_signal !== 0) return 128 + statut.term_signal
@@ -105,7 +106,7 @@ async function creerEtat(app: any) {
     tempDir: () => tjs.makeTempDir(`${tjs.tmpDir}/vocaux-XXXXXX`),
     removeDir: (chemin: string) => tjs.remove(chemin),
     run: lancer,
-    tools: () => resoudreOutils({ executables: chemins.executables, resources: chemins.resources, pathEnv: tjs.env.PATH, existe, lister }),
+    tools: () => resoudreOutils({ executables: chemins.executables, resources: chemins.resources, pathEnv: tjs.env.PATH ?? tjs.env.Path, existe, lister, windows: WINDOWS }),
   }
   return { chemins, depot, io, pipeline: creerPipeline(io) }
 }

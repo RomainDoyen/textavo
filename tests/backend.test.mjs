@@ -19,6 +19,12 @@ test('le backend trouve ses dossiers par app.paths et jamais par import.meta.url
   assert.match(source, /from 'tjs:sqlite'/)
 })
 
+test('le backend reconnaît Windows pour trouver ses outils', () => {
+  assert.match(source, /tjs\.env\.OS === 'Windows_NT'/)
+  assert.match(source, /pathEnv: tjs\.env\.PATH \?\? tjs\.env\.Path/)
+  assert.match(source, /windows: WINDOWS/)
+})
+
 test('les programmes tournent hors du processus et s’arrêtent sur annulation', () => {
   assert.match(source, /tjs\.spawn\(argv, \{ stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' \}\)/)
   assert.match(source, /kill\('SIGTERM'\)/)
