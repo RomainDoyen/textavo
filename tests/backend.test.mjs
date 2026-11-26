@@ -4,7 +4,7 @@ import test from 'node:test'
 
 const source = await readFile(new URL('../src/backend/main.ts', import.meta.url), 'utf8')
 
-const FONCTIONS = ['demarrage', 'deposer', 'annuler', 'vocal', 'historique', 'supprimerVocal', 'exporter', 'estimer', 'reglages', 'regler', 'enregistrerCle', 'depenses', 'creerContact', 'modifierContact', 'supprimerContact', 'estimerResume', 'resumer']
+const FONCTIONS = ['demarrage', 'deposer', 'annuler', 'vocal', 'historique', 'supprimerVocal', 'exporter', 'estimer', 'reglages', 'regler', 'enregistrerCle', 'depenses', 'creerContact', 'modifierContact', 'supprimerContact', 'estimerResume', 'resumer', 'installation', 'installer', 'annulerInstallation']
 
 test('le backend expose les fonctions attendues', () => {
   for (const nom of FONCTIONS) assert.match(source, new RegExp(`async ${nom}\\(`))
@@ -23,6 +23,16 @@ test('le backend reconnaît Windows pour trouver ses outils', () => {
   assert.match(source, /tjs\.env\.OS === 'Windows_NT'/)
   assert.match(source, /pathEnv: tjs\.env\.PATH \?\? tjs\.env\.Path/)
   assert.match(source, /windows: WINDOWS/)
+})
+
+test('l’installation télécharge vers le dossier de données et retient le modèle', () => {
+  assert.match(source, /racine: chemins\.data/)
+  assert.match(source, /rendreExecutable: \(chemin: string\) => tjs\.chmod\(chemin, 0o755\)/)
+  assert.match(source, /ouvrirAjout: \(chemin: string\) => tjs\.open\(chemin, 'a'\)/)
+  assert.match(source, /depot: tjs\.env\.TEXTAVO_OUTILS_URL \|\| DEPOT/)
+  assert.match(source, /if \(r\.ok\) depot\.ecrireReglage\('modele', modele\)/)
+  assert.match(source, /if \(installationEnCours\) return/)
+  assert.match(source, /installation: manque\.length \? await infosInstallation\(etatApp\) : null/)
 })
 
 test('le backend purge au lancement puis toutes les 24 heures', () => {

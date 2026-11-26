@@ -2,9 +2,11 @@
 import { Database } from 'tjs:sqlite'
 import { ouvrirDepot } from './lib/db.js'
 import { sha256Hex } from './lib/hash.js'
+import { essaiLocal, installer as installerFichiers } from './lib/installation.js'
 import { creerPipeline } from './lib/pipeline.js'
 import { creerResumes } from './lib/resumes.js'
 import { outilsManquants, resoudreOutils } from './lib/tools.js'
+import { DEPOT, MODELES, OUTILS, fichiersAInstaller, systeme } from '../shared/catalogue.js'
 import { validerContact } from '../shared/contacts.js'
 import { debutMois } from '../shared/couts.js'
 import { requeteFts } from '../shared/search.js'
@@ -137,13 +139,57 @@ async function creerEtat(app: any) {
     removeDir: (chemin: string) => tjs.remove(chemin),
     removeFile: (chemin: string) => tjs.remove(chemin),
     run: lancer,
-    tools: () => resoudreOutils({ executables: chemins.executables, resources: chemins.resources, donnees: chemins.data, pathEnv: tjs.env.PATH ?? tjs.env.Path, existe, lister, windows: WINDOWS }, reglages().modele),
+    tools: (modele: string = reglages().modele) => resoudreOutils({ executables: chemins.executables, resources: chemins.resources, donnees: chemins.data, pathEnv: tjs.env.PATH ?? tjs.env.Path, existe, lister, windows: WINDOWS }, modele),
   }
   const depenses = () => {
     const { plafondEur, cloudActive } = reglages()
     return { depenseEur: depot.depensesDepuis(debutMois(Date.now())), plafondEur, cloudActive }
   }
-  return { chemins, depot, io, reglages, depenses, pipeline: creerPipeline(io), resumes: creerResumes(io) }
+  const ioInstallation = (modele: string) => ({
+    racine: chemins.data,
+    now: () => Date.now(),
+    taille: async (chemin: string) => {
+      try {
+        return (await tjs.stat(chemin)).size
+      } catch {
+        return null
+      }
+    },
+    espaceLibre: async () => {
+      try {
+        const fs = await tjs.statFs(chemins.data)
+        return fs.bavail * fs.bsize
+      } catch {
+        return null
+      }
+    },
+    creerDossier: (chemin: string) => tjs.makeDir(chemin, { recursive: true }),
+    supprimer: (chemin: string) => tjs.remove(chemin).catch(() => {}),
+    renommer: (de: string, vers: string) => tjs.rename(de, vers),
+    rendreExecutable: (chemin: string) => tjs.chmod(chemin, 0o755),
+    empreinte: async (chemin: string) => sha256Hex(await tjs.readFile(chemin)),
+    ouvrirAjout: (chemin: string) => tjs.open(chemin, 'a'),
+    fetch: (url: string, options: any) => fetch(url, options),
+    essai: async ({ signal }: { signal?: AbortSignal }) => essaiLocal(io, { outils: await io.tools(modele), extrait: `${chemins.resources}/essai.ogg`, signal }),
+  })
+  return { chemins, depot, io, ioInstallation, reglages, depenses, pipeline: creerPipeline(io), resumes: creerResumes(io) }
+}
+
+const SYSTEME = systeme({ env: tjs.env, plateforme: (globalThis as any).navigator?.platform ?? '' })
+let installationEnCours: AbortController | null = null
+
+async function infosInstallation(etatApp: any) {
+  const outils = await etatApp.io.tools()
+  const proposes = (SYSTEME && OUTILS[SYSTEME as keyof typeof OUTILS]) || []
+  return {
+    systeme: SYSTEME,
+    possible: proposes.length > 0,
+    modeles: MODELES.map(({ fichier, libelle, detail, taille }) => ({ fichier, libelle, detail, taille })),
+    modele: etatApp.reglages().modele,
+    installes: outils.modeles,
+    outilsPresents: Boolean(outils.ffmpeg && outils.whisper),
+    tailleOutils: proposes.reduce((somme: number, o: any) => somme + o.taille, 0),
+  }
 }
 
 let etat: Promise<any> | null = null
@@ -155,11 +201,39 @@ export async function init(app: any) {
 
 export const api = {
   async demarrage(_args: any, app: any) {
-    const { io, depot, pipeline, reglages, depenses } = await pret(app)
+    const etatApp = await pret(app)
+    const { io, depot, pipeline, reglages, depenses } = etatApp
+    const manque = outilsManquants(await io.tools())
     return {
-      ok: true, manque: outilsManquants(await io.tools()), contacts: depot.listerContacts(), recents: depot.derniersVocaux(3), travail: pipeline.enCours(),
+      ok: true, manque, contacts: depot.listerContacts(), recents: depot.derniersVocaux(3), travail: pipeline.enCours(),
       reglages: reglages(), cles: await presenceCles(app), depenses: depenses(),
+      installation: manque.length ? await infosInstallation(etatApp) : null,
     }
+  },
+  async installation(_args: any, app: any) {
+    return { ok: true, ...(await infosInstallation(await pret(app))) }
+  },
+  async installer(args: any, app: any) {
+    const { depot, ioInstallation } = await pret(app)
+    const modele = String(args?.modele ?? '')
+    if (!MODELES.some((m) => m.fichier === modele)) return { ok: false, raison: 'Modèle de transcription inconnu.' }
+    if (installationEnCours) return { ok: false, raison: 'Une installation est déjà en cours.' }
+    const outils = (SYSTEME && OUTILS[SYSTEME as keyof typeof OUTILS]) || []
+    const fichiers = fichiersAInstaller({ outils, modele, depot: tjs.env.TEXTAVO_OUTILS_URL || DEPOT })
+    if (!fichiers) return { ok: false, raison: 'Textavo ne propose pas encore ses outils pour ce système.' }
+    const controleur = new AbortController()
+    installationEnCours = controleur
+    try {
+      const r = await installerFichiers(fichiers, ioInstallation(modele), { signal: controleur.signal, push: (e: unknown) => app.push('installation', e) })
+      if (r.ok) depot.ecrireReglage('modele', modele)
+      return r
+    } finally {
+      installationEnCours = null
+    }
+  },
+  async annulerInstallation() {
+    installationEnCours?.abort()
+    return { ok: true }
   },
   async estimer(args: any, app: any) {
     return (await pret(app)).pipeline.estimer(args ?? {})
