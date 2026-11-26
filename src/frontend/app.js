@@ -1,8 +1,11 @@
 import { page } from './layout.js'
+import { contacts } from './screens/contacts.js'
 import { enCours } from './screens/en-cours.js'
 import { historique, lignesHistorique } from './screens/historique.js'
 import { nouveau } from './screens/nouveau.js'
+import { reglages } from './screens/reglages.js'
 import { lignesSegments, resultat } from './screens/resultat.js'
+import { questionSuppression } from '../shared/contacts.js'
 import { FORMATS, accepte, nomFichier } from '../shared/fichiers.js'
 import { nomExport, texteSeul } from '../shared/exports.js'
 import { dureeLongue, euros } from '../shared/format.js'
@@ -26,9 +29,13 @@ export const etat = {
   cache: false,
   recherche: '',
   historique: { recherche: '', contactId: null, vocaux: [] },
+  modeles: [],
+  erreurContact: '',
+  erreurReglages: '',
 }
 
-const ecrans = { nouveau, 'en-cours': enCours, resultat, historique }
+const ecrans = { nouveau, 'en-cours': enCours, resultat, historique, contacts, reglages }
+const NOMS_CLES = { openai: 'OpenAI', anthropic: 'Anthropic' }
 const actifs = { resultat: 'historique', 'en-cours': 'nouveau' }
 let racine = null
 
@@ -45,7 +52,41 @@ export function rendre() {
   if (!racine) return
   if (etat.route === 'resultat' && !etat.vocal) etat.route = 'nouveau'
   const ecran = ecrans[etat.route] ?? ecrans.nouveau
+  const focus = document.activeElement?.id
   racine.innerHTML = String(page({ actif: actifs[etat.route] ?? etat.route, depenses: etat.depenses, main: ecran(etat) }))
+  if (focus) document.getElementById(focus)?.focus()
+}
+
+async function chargerReglages() {
+  const r = await appeler('reglages')
+  if (r.ok === false) etat.erreurReglages = r.raison
+  else Object.assign(etat, { reglages: r.reglages, cles: r.cles, modeles: r.modeles })
+  majCloud()
+  if (etat.route === 'reglages') rendre()
+}
+
+function majContacts(liste) {
+  etat.contacts = liste
+  const ids = new Set(liste.map((c) => c.id))
+  if (!ids.has(etat.contactId)) etat.contactId = null
+  if (!ids.has(etat.historique.contactId)) etat.historique.contactId = null
+  majCloud()
+  rendre()
+}
+
+async function modifierContact(el, champs) {
+  const r = await appeler('modifierContact', { id: Number(el.dataset.id), champs })
+  etat.erreurContact = r.ok ? '' : r.raison
+  if (r.ok) return majContacts(r.contacts)
+  rendre()
+}
+
+async function regler(nom, valeur) {
+  const r = await appeler('regler', { nom, valeur })
+  etat.erreurReglages = r.ok ? '' : r.raison
+  if (r.ok) Object.assign(etat, { reglages: r.reglages, depenses: r.depenses })
+  majCloud()
+  rendre()
 }
 
 export async function chargerHistorique() {
@@ -58,6 +99,8 @@ export async function chargerHistorique() {
 
 const entrees = {
   historique: chargerHistorique,
+  contacts: () => rafraichir(),
+  reglages: chargerReglages,
 }
 
 async function majDepenses() {
@@ -202,6 +245,51 @@ export const actions = {
     await chargerHistorique()
     await rafraichir()
   },
+  async 'supprimer-contact'(el) {
+    const contact = etat.contacts.find((c) => c.id === Number(el.dataset.id))
+    if (!contact) return
+    const detail = contact.nbVocaux ? 'Ses transcriptions et ses résumés seront effacés. Cette action est définitive.' : 'Cette action est définitive.'
+    const ok = await tiny.dialog.confirm(questionSuppression(contact), { detail, ok: 'Supprimer', cancel: 'Annuler' })
+    if (!ok) return
+    const r = await appeler('supprimerContact', { id: contact.id })
+    if (r.ok) majContacts(r.contacts)
+  },
+  async 'enregistrer-cle'(el) {
+    const nom = el.dataset.nom
+    const champ = racine.querySelector(`#cle-${nom}`)
+    const valeur = champ?.value.trim() ?? ''
+    if (!valeur) {
+      etat.erreurReglages = `Collez la clé ${NOMS_CLES[nom]} avant de l'enregistrer.`
+      return rendre()
+    }
+    champ.value = ''
+    const r = await appeler('enregistrerCle', { nom, valeur })
+    etat.erreurReglages = r.ok ? '' : r.raison
+    if (r.ok) etat.cles = r.cles
+    majCloud()
+    rendre()
+    if (r.ok) signaler(racine.querySelector(`[data-action="enregistrer-cle"][data-nom="${nom}"]`), 'Enregistrée')
+  },
+  async 'effacer-cle'(el) {
+    if (el.disabled) return
+    const nom = el.dataset.nom
+    const ok = await tiny.dialog.confirm(`Effacer la clé ${NOMS_CLES[nom]} ?`, { detail: 'Le cloud ne pourra plus utiliser ce service tant qu’une autre clé n’est pas enregistrée.', ok: 'Effacer', cancel: 'Annuler' })
+    if (!ok) return
+    const r = await appeler('enregistrerCle', { nom, valeur: '' })
+    etat.erreurReglages = r.ok ? '' : r.raison
+    if (r.ok) etat.cles = r.cles
+    majCloud()
+    rendre()
+  },
+}
+
+export const soumissions = {
+  async 'ajouter-contact'(form) {
+    const r = await appeler('creerContact', { nom: form.elements.nom.value, precision: form.elements.precision.value })
+    etat.erreurContact = r.ok ? '' : r.raison
+    if (r.ok) return majContacts(r.contacts)
+    rendre()
+  },
 }
 
 export const changements = {
@@ -213,6 +301,21 @@ export const changements = {
   'filtre-contact'(el) {
     etat.historique.contactId = el.value === '' ? null : Number(el.value)
     return chargerHistorique()
+  },
+  'contact-nom'(el) {
+    return modifierContact(el, { nom: el.value })
+  },
+  'contact-precision'(el) {
+    return modifierContact(el, { precision: el.value })
+  },
+  'contact-cloud'(el) {
+    return modifierContact(el, { cloudAutorise: el.checked })
+  },
+  'contact-conservation'(el) {
+    return modifierContact(el, { conservationMois: Number(el.value) })
+  },
+  regler(el) {
+    return regler(el.dataset.nom, el.type === 'checkbox' ? el.checked : el.value)
   },
 }
 
@@ -250,6 +353,12 @@ export function demarrer() {
   racine.addEventListener('change', (event) => {
     const el = event.target.closest('[data-change]')
     if (el) changements[el.dataset.change]?.(el)
+  })
+  racine.addEventListener('submit', (event) => {
+    const form = event.target.closest('[data-submit]')
+    if (!form) return
+    event.preventDefault()
+    soumissions[form.dataset.submit]?.(form)
   })
   racine.addEventListener('input', (event) => {
     const el = event.target.closest('[data-input]')

@@ -4,6 +4,7 @@ import { ouvrirDepot } from './lib/db.js'
 import { sha256Hex } from './lib/hash.js'
 import { creerPipeline } from './lib/pipeline.js'
 import { outilsManquants, resoudreOutils } from './lib/tools.js'
+import { validerContact } from '../shared/contacts.js'
 import { debutMois } from '../shared/couts.js'
 import { requeteFts } from '../shared/search.js'
 import { versSrt, versTxt } from '../shared/exports.js'
@@ -175,6 +176,27 @@ export const api = {
       return { ok: false, raison: "Le trousseau du système n'a pas pu enregistrer la clé." }
     }
     return { ok: true, cles: await presenceCles(app) }
+  },
+  async creerContact(args: any, app: any) {
+    const { depot } = await pret(app)
+    const r = validerContact({ nom: args?.nom, precision: args?.precision ?? '' })
+    if (!r.ok) return r
+    const id = depot.creerContact(r.champs)
+    return { ok: true, id, contacts: depot.listerContacts() }
+  },
+  async modifierContact(args: any, app: any) {
+    const { depot } = await pret(app)
+    const id = Number(args?.id)
+    if (!depot.lireContact(id)) return { ok: false, raison: 'Contact introuvable.' }
+    const r = validerContact(args?.champs)
+    if (!r.ok) return r
+    depot.modifierContact(id, r.champs)
+    return { ok: true, contacts: depot.listerContacts() }
+  },
+  async supprimerContact(args: any, app: any) {
+    const { depot } = await pret(app)
+    depot.supprimerContact(Number(args?.id))
+    return { ok: true, contacts: depot.listerContacts() }
   },
   async depenses(_args: any, app: any) {
     return { ok: true, ...(await pret(app)).depenses() }

@@ -27,6 +27,8 @@ test('chaque réglage est validé avant d’être gardé', () => {
   assert.equal(validerReglage('plafondEur', -1).ok, false)
   assert.equal(validerReglage('plafondEur', 1001).ok, false)
   assert.equal(validerReglage('plafondEur', 'abc').ok, false)
+  assert.equal(validerReglage('plafondEur', '  ').ok, false)
+  assert.deepEqual(validerReglage('tauxUsdEur', '0,95'), { ok: true, valeur: 0.95 })
   assert.equal(validerReglage('tauxUsdEur', 0).ok, false)
   assert.equal(validerReglage('modele', '../../etc/passwd').ok, false)
   assert.equal(validerReglage('ollamaAdresse', 'file:///etc/passwd').ok, false)

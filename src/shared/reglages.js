@@ -14,7 +14,7 @@ export const REGLAGES_DEFAUT = {
 }
 
 const nombreEntre = (min, max, raison) => (valeur) => {
-  const nombre = typeof valeur === 'string' ? Number(valeur.replace(',', '.')) : valeur
+  const nombre = typeof valeur === 'string' ? (valeur.trim() === '' ? NaN : Number(valeur.replace(',', '.'))) : valeur
   return typeof nombre === 'number' && Number.isFinite(nombre) && nombre >= min && nombre <= max ? { ok: true, valeur: nombre } : { ok: false, raison }
 }
 

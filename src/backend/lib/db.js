@@ -77,6 +77,8 @@ const vocalDepuis = (ligne) => ({
 
 const resumeVocal = (ligne) => ({ id: ligne.id, nom: ligne.nom, duree: ligne.duree, moteur: ligne.moteur, creeLe: ligne.cree_le, contactNom: ligne.contact_nom ?? null })
 
+const COLONNES_CONTACT = { nom: 'nom', precision: 'precision', cloudAutorise: 'cloud_autorise', conservationMois: 'conservation_mois' }
+
 const contactDepuis = (ligne) => ({
   id: ligne.id,
   nom: ligne.nom,
@@ -151,6 +153,23 @@ export function ouvrirDepot(db) {
         'INSERT INTO contacts (nom, precision, cloud_autorise, conservation_mois) VALUES (?, ?, ?, ?) RETURNING id',
         nom, precision, cloudAutorise ? 1 : 0, conservationMois,
       ).id
+    },
+
+    modifierContact(id, champs) {
+      const paires = Object.entries(champs).map(([nom, valeur]) => {
+        if (!Object.hasOwn(COLONNES_CONTACT, nom)) throw new Error(`Champ inconnu : ${nom}`)
+        return [COLONNES_CONTACT[nom], typeof valeur === 'boolean' ? Number(valeur) : valeur]
+      })
+      if (!paires.length) return
+      executer(`UPDATE contacts SET ${paires.map(([colonne]) => `${colonne} = ?`).join(', ')} WHERE id = ?`, ...paires.map(([, valeur]) => valeur), id)
+    },
+
+    supprimerContact(id) {
+      transaction(() => {
+        executer('DELETE FROM recherche WHERE vocal_id IN (SELECT id FROM vocaux WHERE contact_id = ?)', id)
+        executer('DELETE FROM vocaux WHERE contact_id = ?', id)
+        executer('DELETE FROM contacts WHERE id = ?', id)
+      })
     },
 
     lireContact(id) {
