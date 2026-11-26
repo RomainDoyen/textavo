@@ -1,5 +1,6 @@
 import { page } from './layout.js'
 import { enCours } from './screens/en-cours.js'
+import { historique, lignesHistorique } from './screens/historique.js'
 import { nouveau } from './screens/nouveau.js'
 import { lignesSegments, resultat } from './screens/resultat.js'
 import { FORMATS, accepte, nomFichier } from '../shared/fichiers.js'
@@ -20,9 +21,10 @@ export const etat = {
   vocal: null,
   cache: false,
   recherche: '',
+  historique: { recherche: '', contactId: null, vocaux: [] },
 }
 
-const ecrans = { nouveau, 'en-cours': enCours, resultat }
+const ecrans = { nouveau, 'en-cours': enCours, resultat, historique }
 const actifs = { resultat: 'historique', 'en-cours': 'nouveau' }
 let racine = null
 
@@ -40,6 +42,18 @@ export function rendre() {
   if (etat.route === 'resultat' && !etat.vocal) etat.route = 'nouveau'
   const ecran = ecrans[etat.route] ?? ecrans.nouveau
   racine.innerHTML = String(page({ actif: actifs[etat.route] ?? etat.route, depenses: etat.depenses, main: ecran(etat) }))
+}
+
+export async function chargerHistorique() {
+  const { recherche, contactId } = etat.historique
+  const r = await appeler('historique', { recherche, contactId })
+  etat.historique.vocaux = r.ok === false ? [] : r.vocaux
+  const zone = racine?.querySelector('[data-zone="historique"]')
+  if (zone && etat.route === 'historique') zone.innerHTML = String(lignesHistorique(etat.historique))
+}
+
+const entrees = {
+  historique: chargerHistorique,
 }
 
 export async function rafraichir() {
@@ -107,6 +121,7 @@ export const actions = {
     etat.erreur = ''
     etat.route = ecrans[el.dataset.route] ? el.dataset.route : 'nouveau'
     rendre()
+    entrees[etat.route]?.()
   },
   async choisir() {
     const chemin = await tiny.dialog.openFile({ types: FORMATS })
@@ -137,6 +152,14 @@ export const actions = {
   'exporter-srt'(el) {
     return exporter(el, 'srt')
   },
+  async 'supprimer-vocal'(el) {
+    const vocal = etat.historique.vocaux.find((v) => v.id === Number(el.dataset.id))
+    const ok = await tiny.dialog.confirm(`Supprimer « ${vocal?.nom ?? 'ce vocal'} » ?`, { detail: 'La transcription et les résumés seront effacés. Cette action est définitive.', ok: 'Supprimer', cancel: 'Annuler' })
+    if (!ok) return
+    await appeler('supprimerVocal', { id: Number(el.dataset.id) })
+    await chargerHistorique()
+    await rafraichir()
+  },
 }
 
 export const changements = {
@@ -144,13 +167,24 @@ export const changements = {
     etat.contactId = el.value === '' ? null : Number(el.value)
     rendre()
   },
+  'filtre-contact'(el) {
+    etat.historique.contactId = el.value === '' ? null : Number(el.value)
+    return chargerHistorique()
+  },
 }
+
+let attenteHistorique = null
 
 export const saisies = {
   recherche(el) {
     etat.recherche = el.value
     const zone = racine.querySelector('[data-zone="segments"]')
     if (zone && etat.vocal) zone.innerHTML = String(lignesSegments(etat.vocal.segments, etat.recherche))
+  },
+  'recherche-historique'(el) {
+    etat.historique.recherche = el.value
+    clearTimeout(attenteHistorique)
+    attenteHistorique = setTimeout(chargerHistorique, 200)
   },
 }
 
