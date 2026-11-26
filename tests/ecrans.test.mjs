@@ -77,3 +77,59 @@ test('Résultat montre les segments, le cache et les détails', () => {
   assert.equal(libelleMoteurDetail({ moteur: 'cloud', modele: 'gpt-transcribe' }), 'OpenAI, gpt-transcribe')
   assert.doesNotMatch(String(lignesSegments(vocal.segments, '')), /FFFCF5/)
 })
+
+const PHRASE = 'Bonjour, c’est Marie de l’atelier Lebon, on avait dit livraison le douze décembre pour le devis sur papier mat, rappelle-moi vite.'
+const LONG = Array.from({ length: 8 }, (_, i) => ({ debut: i * 15, fin: (i + 1) * 15, texte: PHRASE }))
+const VOCAL_LONG = { id: 4, nom: 'Vocal_Marie.m4a', contactId: 1, contactNom: 'Marie Lebon', duree: 120, langue: 'fr', moteur: 'local', modele: 'base', coutEur: 0, creeLe: 1, segments: LONG, resumes: [] }
+const AVEC_CLOUD = { ...ETAT, route: 'resultat', reglages: { cloudActive: true, tauxUsdEur: 0.92 }, cles: { anthropic: true }, contacts: [{ id: 1, nom: 'Marie Lebon', precision: '', cloudAutorise: true }] }
+const RESUME_LOCAL = { origine: 'local', texte: 'Livraison avant le 10 décembre.\nPapier mat demandé.', modele: 'mistral', coutEur: 0, creeLe: 2 }
+const RESUME_CLOUD = { origine: 'cloud', texte: 'Rappeler Marie.', modele: 'claude-haiku-5-5', coutEur: 0.004, creeLe: 3 }
+
+test('la carte Résumé reprend la maquette avec ses puces et son pied', () => {
+  const sortie = String(resultat({ ...AVEC_CLOUD, vocal: { ...VOCAL_LONG, resumes: [RESUME_LOCAL] } }))
+  assert.match(sortie, /font-size: 15px; font-weight: 600"><svg[^>]*style="color: #4F46E5"[^>]*>.*<\/svg>Résumé<\/div>/)
+  assert.match(sortie, /data-action="replier-resume" data-origine="local" aria-expanded="true" aria-label="Replier le résumé"/)
+  assert.match(sortie, /<ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1\.5; color: #344054">\n<li>Livraison avant le 10 décembre\.<\/li>\n<li>Papier mat demandé\.<\/li>\n<\/ul>/)
+  assert.match(sortie, /<div style="font-size: 12px; color: #667085">Généré en local · 0,00 €<\/div>/)
+  assert.ok(sortie.indexOf('>Résumé</div>') < sortie.indexOf('>Détails</h2>'))
+  assert.ok(sortie.indexOf('>Détails</h2>') < sortie.indexOf("Besoin d'un autre résumé ?"))
+  const replie = String(resultat({ ...AVEC_CLOUD, replies: ['local'], vocal: { ...VOCAL_LONG, resumes: [RESUME_LOCAL] } }))
+  assert.match(replie, /aria-expanded="false" aria-label="Déplier le résumé"/)
+  assert.doesNotMatch(replie, /<li>Livraison/)
+})
+
+test('deux résumés donnent deux cartes, et plus de carte « autre résumé »', () => {
+  const sortie = String(resultat({ ...AVEC_CLOUD, vocal: { ...VOCAL_LONG, resumes: [RESUME_LOCAL, RESUME_CLOUD] } }))
+  assert.equal(sortie.match(/>Résumé<\/div>/g).length, 2)
+  assert.match(sortie, /Généré par Claude · 0,004 €/)
+  assert.doesNotMatch(sortie, /Besoin d'un autre résumé/)
+})
+
+test('la carte « autre résumé » propose seulement l’origine qui manque', () => {
+  const aucun = String(resultat({ ...AVEC_CLOUD, vocal: VOCAL_LONG }))
+  assert.match(aucun, /Le résumé se lance à la demande, pour ce vocal seulement\. Coût estimé : &lt; 0,001 € avec un modèle cloud\./)
+  assert.match(aucun, /data-action="resumer" data-origine="cloud" style="[^"]*background: #4F46E5[^>]*><svg[^>]*>.*<\/svg>Résumer<\/button>/)
+  assert.match(aucun, /data-action="resumer" data-origine="local"[^>]*>.*Résumer en local<\/button>/)
+  const avecLocal = String(resultat({ ...AVEC_CLOUD, vocal: { ...VOCAL_LONG, resumes: [RESUME_LOCAL] } }))
+  assert.doesNotMatch(avecLocal, /data-origine="local"[^>]*>.*Résumer en local/)
+  assert.match(avecLocal, /data-origine="cloud"/)
+  const avecCloud = String(resultat({ ...AVEC_CLOUD, vocal: { ...VOCAL_LONG, resumes: [RESUME_CLOUD] } }))
+  assert.doesNotMatch(avecCloud, /data-action="resumer" data-origine="cloud"/)
+  assert.match(avecCloud, /En local, il ne coûte rien\./)
+})
+
+test('un refus grise le bouton et donne sa raison', () => {
+  const court = String(resultat({ ...AVEC_CLOUD, vocal: { ...VOCAL_LONG, duree: 30, segments: LONG.slice(0, 2) } }))
+  assert.match(court, /data-origine="cloud" disabled/)
+  assert.match(court, /data-origine="local" disabled/)
+  assert.match(court, /Le résumé demande au moins 150 mots et une minute d&#39;audio\./)
+  const sansCle = String(resultat({ ...AVEC_CLOUD, cles: {}, vocal: VOCAL_LONG }))
+  assert.match(sansCle, /data-origine="cloud" disabled/)
+  assert.doesNotMatch(sansCle, /data-origine="local" disabled/)
+  assert.match(sansCle, /La clé Anthropic se règle dans Réglages\./)
+  const enCours = String(resultat({ ...AVEC_CLOUD, resume: { enCours: 'local', erreur: '' }, vocal: VOCAL_LONG }))
+  assert.match(enCours, /data-origine="local" disabled[^>]*>.*Résumé en cours…<\/button>/)
+  assert.match(enCours, /data-origine="cloud" disabled/)
+  const erreur = String(resultat({ ...AVEC_CLOUD, resume: { enCours: null, erreur: 'Ollama ne répond pas à http://127.0.0.1:11434. Lancez Ollama, puis réessayez.' }, vocal: VOCAL_LONG }))
+  assert.match(erreur, /role="alert"[^>]*>.*Ollama ne répond pas/)
+})

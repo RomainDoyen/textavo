@@ -1,7 +1,10 @@
-import { html } from '../html.js'
+import { html, raw } from '../html.js'
 import { icone } from '../icons.js'
-import { BOUTON_SECONDAIRE, badge } from '../layout.js'
+import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE, badge } from '../layout.js'
+import { estimationResumeUsd, versEur } from '../../shared/couts.js'
 import { dateLongue, duree, dureeLongue, euros, horodatage, langue } from '../../shared/format.js'
+import { REGLAGES_DEFAUT, cloudPermis } from '../../shared/reglages.js'
+import { nettoyerTexte, seuilResume } from '../../shared/resume.js'
 import { marquer } from '../../shared/search.js'
 
 const CARTE_DROITE = 'background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 20px; padding: 20px 24px; box-shadow: 0 1px 2px rgba(16,24,40,0.04)'
@@ -34,6 +37,50 @@ ${ligne('Moteur', libelleMoteurDetail(vocal))}
 ${ligne('Traité le', dateLongue(vocal.creeLe))}
 ${ligne('Coût', euros(vocal.coutEur))}
 </dl>
+</div>`
+}
+
+function carteResume(resume, replie) {
+  const pied = resume.origine === 'cloud' ? `Généré par Claude · ${euros(resume.coutEur)}` : `Généré en local · ${euros(resume.coutEur)}`
+  return html`<div style="${CARTE_DROITE}; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600">${icone('etincelle', 18, 'color: #4F46E5')}Résumé</div>
+<button type="button" data-action="replier-resume" data-origine="${resume.origine}" aria-expanded="${replie ? 'false' : 'true'}" aria-label="${replie ? 'Déplier le résumé' : 'Replier le résumé'}" style="width: 44px; height: 44px; border: 0; border-radius: 10px; background: transparent; color: #475467; display: flex; align-items: center; justify-content: center; cursor: pointer">${icone(replie ? 'deplier' : 'replier', 18)}</button>
+</div>
+${replie ? '' : html`<ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.5; color: #344054">
+${resume.texte.split('\n').filter(Boolean).map((puce) => html`<li>${puce}</li>\n`)}</ul>`}
+<div style="font-size: 12px; color: #667085">${pied}</div>
+</div>`
+}
+
+function boutonResume({ origine, libelle, style, refus, enCours }) {
+  const bloque = Boolean(refus) || Boolean(enCours)
+  const texte = enCours === origine ? 'Résumé en cours…' : libelle
+  return html`<button type="button" data-action="resumer" data-origine="${origine}"${bloque ? raw(' disabled') : ''} style="${style}${bloque ? '; opacity: 0.5; cursor: not-allowed' : ''}">${icone('etincelle', 16)}${texte}</button>`
+}
+
+function autreResume(etat) {
+  const vocal = etat.vocal
+  const presentes = new Set(vocal.resumes.map((resume) => resume.origine))
+  if (presentes.has('local') && presentes.has('cloud')) return ''
+  const reglages = etat.reglages ?? REGLAGES_DEFAUT
+  const { enCours = null, erreur = '' } = etat.resume ?? {}
+  const texte = nettoyerTexte(vocal.segments.map((segment) => segment.texte).join(' '))
+  const seuil = seuilResume({ texte, duree: vocal.duree })
+  const contact = (etat.contacts ?? []).find((c) => c.id === vocal.contactId) ?? null
+  const permis = cloudPermis({ reglages, cles: etat.cles ?? {}, contact, fournisseur: 'anthropic' })
+  const refusCloud = seuil.ok ? (permis.ok ? '' : permis.raison) : seuil.raison
+  const phrase = presentes.has('cloud')
+    ? 'Le résumé se lance à la demande, pour ce vocal seulement. En local, il ne coûte rien.'
+    : `Le résumé se lance à la demande, pour ce vocal seulement. Coût estimé : ${euros(versEur(estimationResumeUsd(texte), reglages.tauxUsdEur))} avec un modèle cloud.`
+  const raison = seuil.ok ? (presentes.has('cloud') ? '' : refusCloud) : seuil.raison
+  return html`<div style="${CARTE_DROITE}; display: flex; flex-direction: column; gap: 12px">
+<div style="font-size: 15px; font-weight: 600">Besoin d'un autre résumé ?</div>
+<p style="margin: 0; font-size: 13px; line-height: 1.5; color: #475467">${phrase}</p>
+${presentes.has('cloud') ? '' : boutonResume({ origine: 'cloud', libelle: 'Résumer', style: BOUTON_PRIMAIRE, refus: refusCloud, enCours })}
+${presentes.has('local') ? '' : boutonResume({ origine: 'local', libelle: 'Résumer en local', style: `${BOUTON_SECONDAIRE}; justify-content: center`, refus: seuil.ok ? '' : seuil.raison, enCours })}
+${raison ? html`<p style="margin: 0; font-size: 13px; color: #475467">${raison}</p>` : ''}
+${erreur ? html`<div role="alert" style="padding: 10px 12px; border-radius: 10px; background: #FEF3F2; border: 1px solid #FECDCA; color: #B42318; font-size: 13px; line-height: 1.45">${erreur}</div>` : ''}
 </div>`
 }
 
@@ -72,7 +119,9 @@ ${lignesSegments(vocal.segments, etat.recherche)}
 </div>
 </div>
 <div style="flex: 2 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+${(vocal.resumes ?? []).map((resume) => carteResume(resume, (etat.replies ?? []).includes(resume.origine)))}
 ${details(vocal)}
+${autreResume(etat)}
 </div>
 </section>
 </main>`

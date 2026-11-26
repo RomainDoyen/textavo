@@ -30,6 +30,8 @@ export const etat = {
   recherche: '',
   historique: { recherche: '', contactId: null, vocaux: [] },
   modeles: [],
+  replies: [],
+  resume: { enCours: null, erreur: '' },
   erreurContact: '',
   erreurReglages: '',
 }
@@ -138,7 +140,7 @@ export async function ouvrir(id, cache = false) {
     etat.route = 'nouveau'
     return rendre()
   }
-  Object.assign(etat, { vocal, cache, recherche: '', route: 'resultat' })
+  Object.assign(etat, { vocal, cache, recherche: '', route: 'resultat', replies: [], resume: { enCours: null, erreur: '' } })
   rendre()
 }
 
@@ -244,6 +246,36 @@ export const actions = {
     await appeler('supprimerVocal', { id: Number(el.dataset.id) })
     await chargerHistorique()
     await rafraichir()
+  },
+  'replier-resume'(el) {
+    const origine = el.dataset.origine
+    etat.replies = etat.replies.includes(origine) ? etat.replies.filter((o) => o !== origine) : [...etat.replies, origine]
+    rendre()
+  },
+  async resumer(el) {
+    if (el.disabled || etat.resume.enCours || !etat.vocal) return
+    const origine = el.dataset.origine
+    const vocalId = etat.vocal.id
+    if (origine === 'cloud') {
+      const e = await appeler('estimerResume', { vocalId })
+      if (!e.ok) {
+        etat.resume = { enCours: null, erreur: e.raison }
+        return rendre()
+      }
+      if (e.refuse) return tiny.dialog.alert('Plafond du cloud atteint', { detail: e.raison })
+      const ok = await tiny.dialog.confirm('Résumer ce vocal avec Claude ?', {
+        detail: `Le texte de la transcription part chez Anthropic. Coût estimé : ${euros(e.coutEur)}. Reste sur le plafond du mois : ${euros(e.resteEur)}.`,
+        ok: 'Résumer',
+        cancel: 'Annuler',
+      })
+      if (!ok) return
+    }
+    etat.resume = { enCours: origine, erreur: '' }
+    rendre()
+    const r = await appeler('resumer', { vocalId, origine, confirme: origine === 'cloud' })
+    etat.resume = { enCours: null, erreur: r.ok ? '' : r.raison }
+    if (r.ok && etat.vocal?.id === vocalId) Object.assign(etat, { vocal: r.vocal, depenses: r.depenses })
+    rendre()
   },
   async 'supprimer-contact'(el) {
     const contact = etat.contacts.find((c) => c.id === Number(el.dataset.id))
