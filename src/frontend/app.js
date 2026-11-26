@@ -1,13 +1,27 @@
 import { page } from './layout.js'
+import { enCours } from './screens/en-cours.js'
 import { nouveau } from './screens/nouveau.js'
+import { lignesSegments, resultat } from './screens/resultat.js'
+import { FORMATS, accepte, nomFichier } from '../shared/fichiers.js'
 
 export const etat = {
   route: 'nouveau',
   erreur: '',
+  proposeCloud: false,
+  manque: [],
+  moteur: 'local',
+  contactId: null,
+  contacts: [],
+  recents: [],
+  cloud: { ok: false, raison: "Le cloud s'active dans Réglages." },
   depenses: { depenseEur: 0, plafondEur: 10, cloudActive: false },
+  travail: null,
+  vocal: null,
+  cache: false,
+  recherche: '',
 }
 
-const ecrans = { nouveau }
+const ecrans = { nouveau, 'en-cours': enCours, resultat }
 const actifs = { resultat: 'historique', 'en-cours': 'nouveau' }
 let racine = null
 
@@ -22,8 +36,52 @@ export async function appeler(nom, args) {
 
 export function rendre() {
   if (!racine) return
+  if (etat.route === 'resultat' && !etat.vocal) etat.route = 'nouveau'
   const ecran = ecrans[etat.route] ?? ecrans.nouveau
   racine.innerHTML = String(page({ actif: actifs[etat.route] ?? etat.route, depenses: etat.depenses, main: ecran(etat) }))
+}
+
+export async function rafraichir() {
+  const r = await appeler('demarrage')
+  if (r.ok === false) {
+    etat.erreur = r.raison
+    return rendre()
+  }
+  Object.assign(etat, { manque: r.manque, contacts: r.contacts, recents: r.recents })
+  if (r.travail && !etat.travail) {
+    etat.travail = r.travail
+    etat.route = 'en-cours'
+  }
+  rendre()
+}
+
+export async function ouvrir(id, cache = false) {
+  const vocal = await appeler('vocal', { id })
+  if (!vocal || vocal.ok === false) {
+    etat.erreur = vocal?.raison ?? 'Vocal introuvable.'
+    etat.route = 'nouveau'
+    return rendre()
+  }
+  Object.assign(etat, { vocal, cache, recherche: '', route: 'resultat' })
+  rendre()
+}
+
+export async function lancer(chemin, options = {}) {
+  if (etat.travail) return
+  if (!accepte(chemin)) {
+    etat.erreur = `Format non pris en charge : ${nomFichier(chemin)}.`
+    etat.route = 'nouveau'
+    return rendre()
+  }
+  const moteur = options.moteur ?? etat.moteur
+  Object.assign(etat, { erreur: '', proposeCloud: false, dernierChemin: chemin, route: 'en-cours' })
+  etat.travail = { nom: nomFichier(chemin), etape: 'empreinte', pourcent: 0, apercu: [], moteur, segmentsFaits: 0 }
+  rendre()
+  const r = await appeler('deposer', { chemin, contactId: etat.contactId, moteur, confirme: options.confirme === true })
+  etat.travail = null
+  if (r.ok) return ouvrir(r.id, r.cache)
+  Object.assign(etat, { route: 'nouveau', erreur: r.annule ? '' : r.raison, proposeCloud: r.proposeCloud === true })
+  await rafraichir()
 }
 
 export const actions = {
@@ -32,10 +90,37 @@ export const actions = {
     etat.route = ecrans[el.dataset.route] ? el.dataset.route : 'nouveau'
     rendre()
   },
+  async choisir() {
+    const chemin = await tiny.dialog.openFile({ types: FORMATS })
+    if (chemin) await lancer(chemin)
+  },
+  moteur(el) {
+    if (el.disabled) return
+    etat.moteur = el.dataset.moteur
+    rendre()
+  },
+  annuler() {
+    return appeler('annuler')
+  },
+  ouvrir(el) {
+    return ouvrir(Number(el.dataset.id))
+  },
 }
 
-export const changements = {}
-export const saisies = {}
+export const changements = {
+  contact(el) {
+    etat.contactId = el.value === '' ? null : Number(el.value)
+    rendre()
+  },
+}
+
+export const saisies = {
+  recherche(el) {
+    etat.recherche = el.value
+    const zone = racine.querySelector('[data-zone="segments"]')
+    if (zone && etat.vocal) zone.innerHTML = String(lignesSegments(etat.vocal.segments, etat.recherche))
+  },
+}
 
 export function demarrer() {
   if (typeof document === 'undefined') return
@@ -61,7 +146,19 @@ export function demarrer() {
     const el = event.target.closest('[data-input]')
     if (el) saisies[el.dataset.input]?.(el)
   })
+  if (typeof tiny !== 'undefined') {
+    tiny.win.onDrop((chemins) => {
+      const chemin = chemins.find(accepte) ?? chemins[0]
+      if (chemin) lancer(chemin)
+    })
+    tiny.api.on('travail', (travail) => {
+      if (!etat.travail) return
+      etat.travail = travail
+      if (etat.route === 'en-cours') rendre()
+    })
+  }
   rendre()
+  rafraichir()
 }
 
 demarrer()
