@@ -1,7 +1,13 @@
 import { html, raw } from '../html.js'
 import { icone } from '../icons.js'
 import { BOUTON_SECONDAIRE, BOUTON_PRIMAIRE, CARTE, CHAMP, ENCADRE_CLOUD, ENCADRE_ERREUR, H1, LIBELLE, SOUS_TITRE } from '../layout.js'
+import { MODELES } from '../../shared/catalogue.js'
 import { euros, plafond } from '../../shared/format.js'
+
+function libelleModeleCatalogue(fichier) {
+  const m = MODELES.find((modele) => modele.fichier === fichier)
+  return m ? `${m.libelle} · ${m.detail}` : fichier
+}
 
 const TITRE = 'margin: 0; font-size: 16px; font-weight: 600'
 const AIDE = 'margin: 6px 0 0; font-size: 13px; color: #475467'
@@ -60,12 +66,13 @@ ${carte('Dépenses', `${euros(depenseEur)} dépensés ce mois-ci sur ${plafond(p
 <input id="reglage-taux" type="number" min="0.1" max="10" step="0.01" value="${r.tauxUsdEur}" data-change="regler" data-nom="tauxUsdEur" style="${CHAMP}">
 </div>
 </div>`)}
-${carte('Transcription locale', 'Un modèle plus gros est plus précis, mais plus lent.', modeles.length
-    ? html`<div><label for="reglage-modele" style="${LIBELLE}">Modèle</label>
-<select id="reglage-modele" data-change="regler" data-nom="modele" style="${CHAMP}">
-${modeles.map((m) => html`<option value="${m}"${m === r.modele ? raw(' selected') : ''}>${m}</option>`)}
-</select></div>`
-    : html`<p style="margin: 0; font-size: 14px; color: #B42318">Aucun modèle installé.</p>`)}
+${carte('Transcription locale', 'Un modèle plus gros est plus précis, mais plus lent.', html`<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<div><div style="font-size: 13px; font-weight: 600; color: #344054">Modèle de transcription</div>
+${modeles.includes(r.modele)
+    ? html`<div style="margin-top: 4px; font-size: 14px">${libelleModeleCatalogue(r.modele)}</div>`
+    : html`<div style="margin-top: 4px; font-size: 14px; color: #B42318">Aucun modèle installé.</div>`}</div>
+<button type="button" data-action="changer-modele" style="${BOUTON_SECONDAIRE}">Changer</button>
+</div>`)}
 ${carte('Résumés', 'Ollama résume sur cet ordinateur. Claude résume dans le cloud.', html`<div style="display: flex; flex-wrap: wrap; gap: 16px">
 <div style="flex: 1 1 240px">
 <label for="reglage-ollama-adresse" style="${LIBELLE}">Adresse d’Ollama</label>

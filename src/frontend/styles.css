@@ -10,3 +10,6 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 mark{background:#FEF0C7;color:#101828;border-radius:3px;padding:0 2px}
 button:disabled{cursor:not-allowed;opacity:.5}
 [role="link"]{cursor:pointer}
+@keyframes tourner{to{transform:rotate(360deg)}}
+.tourne{animation:tourner .8s linear infinite}
+@media (prefers-reduced-motion:reduce){.tourne{animation:none}}

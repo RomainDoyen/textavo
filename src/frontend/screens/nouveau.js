@@ -18,7 +18,7 @@ function boutonMoteur(type, actif, permis, raison) {
 function alertes(etat) {
   const blocs = []
   if (etat.manque?.length) {
-    blocs.push(html`<div role="status" style="${ENCADRE_CLOUD}">${icone('reglages', 16, 'margin-top: 2px')}<span>Il manque ${etat.manque.join(', ')}. Lancez « npm run outils » puis relancez l'application.</span></div>`)
+    blocs.push(html`<div role="status" style="${ENCADRE_CLOUD}">${icone('reglages', 16, 'margin-top: 2px')}<span>Il manque ${etat.manque.join(', ')}. Relancez Textavo pour réinstaller les outils.</span></div>`)
   }
   if (etat.erreur) {
     const relance = etat.proposeCloud ? html`<button type="button" data-action="reessayer-cloud" style="margin-left: auto; min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid #FECDCA; background: #FFFFFF; color: #B42318; font-size: 13px; font-weight: 600; cursor: pointer">Réessayer en cloud</button>` : ''

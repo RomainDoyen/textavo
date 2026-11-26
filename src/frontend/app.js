@@ -3,6 +3,7 @@ import { contacts } from './screens/contacts.js'
 import { enCours } from './screens/en-cours.js'
 import { historique, lignesHistorique } from './screens/historique.js'
 import { nouveau } from './screens/nouveau.js'
+import { preparation } from './screens/preparation.js'
 import { reglages } from './screens/reglages.js'
 import { lignesSegments, resultat } from './screens/resultat.js'
 import { questionSuppression } from '../shared/contacts.js'
@@ -30,6 +31,7 @@ export const etat = {
   recherche: '',
   historique: { recherche: '', contactId: null, vocaux: [] },
   modeles: [],
+  preparation: null,
   replies: [],
   resume: { enCours: null, erreur: '' },
   erreurContact: '',
@@ -53,9 +55,12 @@ export async function appeler(nom, args) {
 export function rendre() {
   if (!racine) return
   if (etat.route === 'resultat' && !etat.vocal) etat.route = 'nouveau'
+  if (etat.route === 'preparation' && !etat.preparation) etat.route = 'nouveau'
   const ecran = ecrans[etat.route] ?? ecrans.nouveau
   const focus = document.activeElement?.id
-  racine.innerHTML = String(page({ actif: actifs[etat.route] ?? etat.route, depenses: etat.depenses, main: ecran(etat) }))
+  racine.innerHTML = etat.route === 'preparation'
+    ? String(preparation(etat))
+    : String(page({ actif: actifs[etat.route] ?? etat.route, depenses: etat.depenses, main: ecran(etat) }))
   if (focus) document.getElementById(focus)?.focus()
 }
 
@@ -126,6 +131,10 @@ export async function rafraichir() {
   }
   Object.assign(etat, { manque: r.manque, contacts: r.contacts, recents: r.recents, reglages: r.reglages, cles: r.cles, depenses: r.depenses })
   majCloud()
+  if (r.manque.length && r.installation && etat.route !== 'preparation') {
+    etat.preparation = { ...r.installation, phase: 'choix', progression: null, raison: '', note: '', retour: null }
+    etat.route = 'preparation'
+  }
   if (r.travail && !etat.travail) {
     etat.travail = r.travail
     etat.route = 'en-cours'
@@ -145,7 +154,7 @@ export async function ouvrir(id, cache = false) {
 }
 
 export async function lancer(chemin, options = {}) {
-  if (etat.travail) return
+  if (etat.travail || etat.route === 'preparation') return
   if (!accepte(chemin)) {
     etat.erreur = `Format non pris en charge : ${nomFichier(chemin)}.`
     etat.route = 'nouveau'
@@ -246,6 +255,45 @@ export const actions = {
     await appeler('supprimerVocal', { id: Number(el.dataset.id) })
     await chargerHistorique()
     await rafraichir()
+  },
+  'choisir-modele'(el) {
+    if (etat.preparation?.phase !== 'choix') return
+    etat.preparation.modele = el.dataset.modele
+    rendre()
+  },
+  async installer() {
+    const p = etat.preparation
+    if (!p || p.phase === 'installation' || !p.possible) return
+    Object.assign(p, { phase: 'installation', progression: null, raison: '', note: '' })
+    rendre()
+    const r = await appeler('installer', { modele: p.modele })
+    if (r.ok) p.phase = 'pret'
+    else if (r.annule) Object.assign(p, { phase: 'choix', note: 'Installation interrompue. Ce qui a été reçu est gardé pour la prochaine fois.' })
+    else Object.assign(p, { phase: 'erreur', raison: r.raison })
+    rendre()
+  },
+  'annuler-installation'() {
+    return appeler('annulerInstallation')
+  },
+  async commencer() {
+    const retour = etat.preparation?.retour ?? 'nouveau'
+    etat.preparation = null
+    etat.route = retour
+    await rafraichir()
+    entrees[etat.route]?.()
+  },
+  'fermer-preparation'() {
+    return actions.commencer()
+  },
+  async 'changer-modele'() {
+    const r = await appeler('installation')
+    if (r.ok === false) {
+      etat.erreurReglages = r.raison
+      return rendre()
+    }
+    etat.preparation = { ...r, phase: 'choix', progression: null, raison: '', note: '', retour: 'reglages' }
+    etat.route = 'preparation'
+    rendre()
   },
   'replier-resume'(el) {
     const origine = el.dataset.origine
@@ -400,6 +448,11 @@ export function demarrer() {
     tiny.win.onDrop((chemins) => {
       const chemin = chemins.find(accepte) ?? chemins[0]
       if (chemin) lancer(chemin)
+    })
+    tiny.api.on('installation', (progression) => {
+      if (etat.preparation?.phase !== 'installation') return
+      etat.preparation.progression = progression
+      if (etat.route === 'preparation') rendre()
     })
     tiny.api.on('travail', (travail) => {
       if (!etat.travail) return
