@@ -3,6 +3,7 @@ import { enCours } from './screens/en-cours.js'
 import { nouveau } from './screens/nouveau.js'
 import { lignesSegments, resultat } from './screens/resultat.js'
 import { FORMATS, accepte, nomFichier } from '../shared/fichiers.js'
+import { nomExport, texteSeul } from '../shared/exports.js'
 
 export const etat = {
   route: 'nouveau',
@@ -84,6 +85,23 @@ export async function lancer(chemin, options = {}) {
   await rafraichir()
 }
 
+function signaler(el, texte) {
+  const libelle = el.lastChild
+  const avant = libelle.textContent
+  libelle.textContent = texte
+  setTimeout(() => {
+    libelle.textContent = avant
+  }, 1500)
+}
+
+async function exporter(el, format) {
+  const chemin = await tiny.dialog.saveFile({ types: [format], name: nomExport(etat.vocal.nom, format) })
+  if (!chemin) return
+  const r = await appeler('exporter', { id: etat.vocal.id, format, chemin })
+  if (r.ok) signaler(el, 'Exporté')
+  else await tiny.dialog.alert("L'export a échoué.", { detail: r.raison })
+}
+
 export const actions = {
   aller(el) {
     etat.erreur = ''
@@ -104,6 +122,20 @@ export const actions = {
   },
   ouvrir(el) {
     return ouvrir(Number(el.dataset.id))
+  },
+  copier(el) {
+    tiny.clipboard.write({ text: texteSeul(etat.vocal.segments) })
+    signaler(el, 'Copié')
+  },
+  'copier-segment'(el) {
+    tiny.clipboard.write({ text: etat.vocal.segments[Number(el.dataset.index)].texte })
+    signaler(el, 'Copié')
+  },
+  'exporter-txt'(el) {
+    return exporter(el, 'txt')
+  },
+  'exporter-srt'(el) {
+    return exporter(el, 'srt')
   },
 }
 

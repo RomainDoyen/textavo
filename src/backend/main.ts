@@ -5,6 +5,7 @@ import { sha256Hex } from './lib/hash.js'
 import { creerPipeline } from './lib/pipeline.js'
 import { outilsManquants, resoudreOutils } from './lib/tools.js'
 import { requeteFts } from '../shared/search.js'
+import { versSrt, versTxt } from '../shared/exports.js'
 
 const tjs: any = (globalThis as any).tjs
 const decoder = new TextDecoder()
@@ -137,6 +138,14 @@ export const api = {
   },
   async supprimerVocal(args: any, app: any) {
     ;(await pret(app)).depot.supprimerVocal(Number(args?.id))
+    return { ok: true }
+  },
+  async exporter(args: any, app: any) {
+    const vocal = (await pret(app)).depot.lireVocal(Number(args?.id))
+    if (!vocal) return { ok: false, raison: 'Vocal introuvable.' }
+    if (args?.format !== 'txt' && args?.format !== 'srt') return { ok: false, raison: "Format d'export inconnu." }
+    if (typeof args?.chemin !== 'string' || !args.chemin.startsWith('/')) return { ok: false, raison: 'Chemin de destination invalide.' }
+    await tjs.writeFile(args.chemin, args.format === 'srt' ? versSrt(vocal.segments) : versTxt(vocal.segments))
     return { ok: true }
   },
 }
