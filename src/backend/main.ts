@@ -1,4 +1,4 @@
-// Backend TinyJS de Vocaux : branche le pipeline et la base sur le runtime txiki.js.
+// Backend TinyJS de Textavo : branche le pipeline et la base sur le runtime txiki.js.
 import { Database } from 'tjs:sqlite'
 import { ouvrirDepot } from './lib/db.js'
 import { sha256Hex } from './lib/hash.js'

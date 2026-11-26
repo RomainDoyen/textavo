@@ -1,7 +1,7 @@
 {
   "$schema": "https://tinyjs.app/schema/tinyjs.schema.json",
-  "name": "vocaux",
-  "title": "Vocaux",
+  "name": "textavo",
+  "title": "Textavo",
   "id": "app.vocaux.desk",
   "version": "0.1.0",
   "size": "1280x820",

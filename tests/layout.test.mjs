@@ -13,6 +13,7 @@ test('le gabarit échappe les valeurs', () => {
 test('la barre latérale reprend la maquette et marque la page active', () => {
   const sortie = String(page({ actif: 'historique', depenses: { depenseEur: 1.84, plafondEur: 10, cloudActive: false }, main: raw('<main></main>') }))
   assert.match(sortie, /flex: 0 0 248px; padding: 20px 16px; background: #FFFFFF/)
+  assert.match(sortie, /letter-spacing: -0\.01em">Textavo<\/span>/)
   assert.match(sortie, /data-route="historique" aria-current="page" style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; background: #EEF2FF; color: #3730A3/)
   assert.match(sortie, /data-route="nouveau" style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; color: #344054/)
   for (const libelle of ['Nouveau vocal', 'Historique', 'Contacts', 'Réglages']) assert.match(sortie, new RegExp(libelle))

@@ -1,6 +1,6 @@
-# Vocaux
+# Textavo
 
-Vocaux transcrit en texte les messages vocaux reçus de clients, sur l'ordinateur. Application TinyJS pour Linux.
+Textavo transcrit en texte les messages vocaux reçus de clients, sur l'ordinateur. Application TinyJS pour Linux.
 
 - `npm run outils` installe ffmpeg, whisper-cli, le modèle `ggml-base.bin` et un audio d'essai. Il faut `cmake` (`sudo apt install cmake`).
 - `npm start` lance l'application avec `tinyjs dev`.

@@ -75,7 +75,7 @@ export function page({ actif, depenses, main }) {
 <aside style="flex: 0 0 248px; padding: 20px 16px; background: #FFFFFF; border-right: 1px solid #E4E7EC; display: flex; flex-direction: column; gap: 28px">
 <div style="display: flex; align-items: center; gap: 10px; padding: 0 8px">
 <div style="width: 34px; height: 34px; border-radius: 10px; background: #4F46E5; color: #FFFFFF; display: flex; align-items: center; justify-content: center">${icone('logo', 18)}</div>
-<span style="font-size: 18px; font-weight: 600; letter-spacing: -0.01em">Vocaux</span>
+<span style="font-size: 18px; font-weight: 600; letter-spacing: -0.01em">Textavo</span>
 </div>
 <nav aria-label="Navigation principale" style="display: flex; flex-direction: column; gap: 4px">
 ${NAV.map(([route, nom, libelle]) => html`<a href="#${route}" data-action="aller" data-route="${route}"${route === actif ? raw(' aria-current="page"') : ''} style="${route === actif ? NAV_ACTIF : NAV_REPOS}">${icone(nom, 18)}${libelle}</a>`)}
