@@ -59,6 +59,7 @@ test('une erreur s’affiche avec Réessayer, et la fin avec Commencer', () => {
   const erreur = ecran({ phase: 'erreur', raison: 'Pas de connexion à Internet. Vérifiez la connexion, puis réessayez.' })
   assert.match(erreur, /role="alert"[^>]*>.*Pas de connexion à Internet/)
   assert.match(erreur, /data-action="installer"[^>]*>Réessayer<\/button>/)
+  assert.match(erreur, /data-action="revenir-choix"[^>]*>Changer de modèle<\/button>/)
   const pret = ecran({ phase: 'pret' })
   assert.match(pret, /Textavo est prêt/)
   assert.match(pret, /data-action="commencer"[^>]*>Commencer<\/button>/)

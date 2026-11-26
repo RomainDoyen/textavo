@@ -282,6 +282,11 @@ export const actions = {
     await rafraichir()
     entrees[etat.route]?.()
   },
+  'revenir-choix'() {
+    if (etat.preparation?.phase !== 'erreur') return
+    Object.assign(etat.preparation, { phase: 'choix', raison: '', progression: null })
+    rendre()
+  },
   'fermer-preparation'() {
     return actions.commencer()
   },

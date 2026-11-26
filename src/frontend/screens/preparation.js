@@ -99,7 +99,7 @@ ${etapesPreparation(p).map(etape)}
 function erreur(p) {
   return html`<div role="alert" style="${ENCADRE_ERREUR}"><span>${p.raison}</span></div>
 <p style="margin: 0; font-size: 13px; color: #475467">Ce qui a déjà été reçu est gardé : la reprise repart de là.</p>
-<div style="display: flex; justify-content: flex-end; gap: 10px">${fermer(p)}<button type="button" data-action="installer" style="${BOUTON_PRIMAIRE}">Réessayer</button></div>`
+<div style="display: flex; justify-content: flex-end; gap: 10px">${fermer(p)}<button type="button" data-action="revenir-choix" style="${BOUTON_SECONDAIRE}">Changer de modèle</button><button type="button" data-action="installer" style="${BOUTON_PRIMAIRE}">Réessayer</button></div>`
 }
 
 function pret() {
