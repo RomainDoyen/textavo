@@ -7,3 +7,4 @@ resources/models/*
 !resources/models/.gitkeep
 samples/
 build-tools/
+*.sauve/
