@@ -38,6 +38,13 @@ export function validerContact(champs) {
   return { ok: true, champs: valides }
 }
 
+export function debutConservation(maintenantMs, mois) {
+  const d = new Date(maintenantMs)
+  const premier = new Date(d.getFullYear(), d.getMonth() - mois, 1)
+  const dernierJour = new Date(premier.getFullYear(), premier.getMonth() + 1, 0).getDate()
+  return new Date(premier.getFullYear(), premier.getMonth(), Math.min(d.getDate(), dernierJour)).getTime()
+}
+
 export function libelleConservation(mois) {
   if (mois === 12) return '1 an'
   return mois % 12 === 0 ? `${mois / 12} ans` : `${mois} mois`

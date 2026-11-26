@@ -1,4 +1,6 @@
 // Schéma SQLite et accès aux données. Compatible tjs:sqlite et node:sqlite : exec, prepare().all(), prepare().run().
+import { debutConservation } from '../../shared/contacts.js'
+
 const SCHEMA = `
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS contacts (
@@ -233,6 +235,20 @@ export function ouvrirDepot(db) {
 
     depensesDepuis(ms) {
       return un('SELECT COALESCE(SUM(cout_eur), 0) AS total FROM appels_payants WHERE cree_le >= ?', ms).total
+    },
+
+    purger(maintenant) {
+      const perimes = tout('SELECT v.id, v.cree_le, c.conservation_mois FROM vocaux v LEFT JOIN contacts c ON c.id = v.contact_id').filter(
+        (ligne) => ligne.cree_le < debutConservation(maintenant, ligne.conservation_mois ?? CONSERVATION_DEFAUT),
+      )
+      if (!perimes.length) return 0
+      transaction(() => {
+        for (const { id } of perimes) {
+          executer('DELETE FROM recherche WHERE vocal_id = ?', id)
+          executer('DELETE FROM vocaux WHERE id = ?', id)
+        }
+      })
+      return perimes.length
     },
 
     supprimerVocal(id) {

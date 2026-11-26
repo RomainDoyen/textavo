@@ -25,6 +25,11 @@ test('le backend reconnaît Windows pour trouver ses outils', () => {
   assert.match(source, /windows: WINDOWS/)
 })
 
+test('le backend purge au lancement puis toutes les 24 heures', () => {
+  assert.match(source, /depot\.purger\(Date\.now\(\)\)/)
+  assert.match(source, /\n  purger\(\)\n  setInterval\(purger, 24 \* 60 \* 60 \* 1000\)/)
+})
+
 test('les clés passent seulement par app.secrets, sous deux noms', () => {
   assert.match(source, /const SECRETS = \['openai', 'anthropic'\]/)
   assert.match(source, /app\.secrets\.set\(nom, valeur\)/)

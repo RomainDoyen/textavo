@@ -111,6 +111,15 @@ async function creerEtat(app: any) {
   const chemins = await app.paths()
   await tjs.makeDir(chemins.data, { recursive: true })
   const depot = ouvrirDepot(new Database(`${chemins.data}/vocaux.db`))
+  const purger = () => {
+    try {
+      depot.purger(Date.now())
+    } catch (erreur) {
+      console.error('Purge des vocaux impossible :', String((erreur as Error)?.message ?? erreur))
+    }
+  }
+  purger()
+  setInterval(purger, 24 * 60 * 60 * 1000)
   const reglages = () => lireReglages(depot.lireReglages())
   const io: any = {
     repo: depot,
